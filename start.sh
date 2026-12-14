@@ -137,9 +137,13 @@ if [[ ! -f "$ENV_FILE" ]]; then
 PORT=$PORT
 POCKET_AGENT_PASSWORD=$GEN_PASS
 POCKET_AGENT_SESSION_SECRET=$GEN_SECRET
+NOTIFY_SEND_PASSWORD=0
 # SLACK_WEBHOOK_URL=
-# SLACK_BOT_TOKEN=
-# SLACK_CHANNEL=
+# DISCORD_WEBHOOK_URL=
+# TELEGRAM_BOT_TOKEN=
+# TELEGRAM_CHAT_ID=
+# NTFY_URL=
+# IMESSAGE_TO=
 EOF
   chmod 600 "$ENV_FILE"
   echo "[start.sh] Created $ENV_FILE with generated credentials."
@@ -175,25 +179,99 @@ send_slack_message() {
   fi
 }
 
-notify_slack() {
-  local public_url="$1"
-  local host_name
-  host_name="$(hostname -s 2>/dev/null || hostname)"
+send_discord_message() {
+  local text="$1"
+  local payload
+  payload="$(python3 -c 'import json, sys; print(json.dumps({"content": sys.argv[1]}))' "$text")"
+  curl -fsS -X POST -H "Content-Type: application/json" -d "$payload" "$DISCORD_WEBHOOK_URL" >/dev/null
+}
 
-  if [[ -z "${SLACK_WEBHOOK_URL:-}" && ( -z "${SLACK_BOT_TOKEN:-}" || -z "${SLACK_CHANNEL:-}" ) ]]; then
-    echo "[start.sh] Slack notification skipped (set SLACK_WEBHOOK_URL in ${ENV_FILE} to enable)."
-    return 0
+send_telegram_message() {
+  local text="$1"
+  local payload
+  payload="$(python3 -c 'import json, sys; print(json.dumps({"chat_id": sys.argv[1], "text": sys.argv[2]}))' "$TELEGRAM_CHAT_ID" "$text")"
+  curl -fsS -X POST -H "Content-Type: application/json" -d "$payload" "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" >/dev/null
+}
+
+send_ntfy_message() {
+  local text="$1"
+  if [[ -n "${NTFY_TOKEN:-}" ]]; then
+    curl -fsS -H "Authorization: Bearer ${NTFY_TOKEN}" -d "$text" "$NTFY_URL" >/dev/null
+  else
+    curl -fsS -d "$text" "$NTFY_URL" >/dev/null
   fi
+}
 
-  local msg_url
-  local active_pw="${POCKET_AGENT_PASSWORD:-}"
-  msg_url="🖥️ *Pocket Agent* (${host_name}, port ${PORT})
+send_imessage() {
+  local text="$1"
+  osascript - "$IMESSAGE_TO" "$text" <<'APPLESCRIPT' >/dev/null
+on run argv
+  set targetBuddy to item 1 of argv
+  set msgText to item 2 of argv
+  tell application "Messages"
+    set targetService to 1st account whose service type = iMessage
+    set targetChat to participant targetBuddy of targetService
+    send msgText to targetChat
+  end tell
+end run
+APPLESCRIPT
+}
+
+notify_all() {
+  local public_url="$1"
+  local host_name active_pw msg_url sent_any=false
+  host_name="$(hostname -s 2>/dev/null || hostname)"
+  active_pw="${POCKET_AGENT_PASSWORD:-}"
+  msg_url="🖥️ Pocket Agent (${host_name}, port ${PORT})
 ${public_url}"
 
-  if send_slack_message "$msg_url" && send_slack_message "${active_pw}"; then
-    echo "[start.sh] Slack notifications sent (URL + password)."
-  else
-    echo "[start.sh] Warning: Failed to send Slack notification." >&2
+  if [[ -n "${SLACK_WEBHOOK_URL:-}" || ( -n "${SLACK_BOT_TOKEN:-}" && -n "${SLACK_CHANNEL:-}" ) ]]; then
+    sent_any=true
+    if send_slack_message "$msg_url" && { [[ "${NOTIFY_SEND_PASSWORD:-0}" != "1" ]] || send_slack_message "$active_pw"; }; then
+      echo "[start.sh] Slack notification sent."
+    else
+      echo "[start.sh] Warning: Failed to send Slack notification." >&2
+    fi
+  fi
+
+  if [[ -n "${DISCORD_WEBHOOK_URL:-}" ]]; then
+    sent_any=true
+    if send_discord_message "$msg_url" && { [[ "${NOTIFY_SEND_PASSWORD:-0}" != "1" ]] || send_discord_message "$active_pw"; }; then
+      echo "[start.sh] Discord notification sent."
+    else
+      echo "[start.sh] Warning: Failed to send Discord notification." >&2
+    fi
+  fi
+
+  if [[ -n "${TELEGRAM_BOT_TOKEN:-}" && -n "${TELEGRAM_CHAT_ID:-}" ]]; then
+    sent_any=true
+    if send_telegram_message "$msg_url" && { [[ "${NOTIFY_SEND_PASSWORD:-0}" != "1" ]] || send_telegram_message "$active_pw"; }; then
+      echo "[start.sh] Telegram notification sent."
+    else
+      echo "[start.sh] Warning: Failed to send Telegram notification." >&2
+    fi
+  fi
+
+  if [[ -n "${NTFY_URL:-}" ]]; then
+    sent_any=true
+    if send_ntfy_message "$msg_url" && { [[ "${NOTIFY_SEND_PASSWORD:-0}" != "1" ]] || send_ntfy_message "$active_pw"; }; then
+      echo "[start.sh] ntfy notification sent."
+    else
+      echo "[start.sh] Warning: Failed to send ntfy notification." >&2
+    fi
+  fi
+
+  if [[ -n "${IMESSAGE_TO:-}" && "$(uname -s)" == "Darwin" ]]; then
+    sent_any=true
+    if send_imessage "$msg_url" && { [[ "${NOTIFY_SEND_PASSWORD:-0}" != "1" ]] || send_imessage "$active_pw"; }; then
+      echo "[start.sh] iMessage notification sent."
+    else
+      echo "[start.sh] Warning: Failed to send iMessage notification." >&2
+    fi
+  fi
+
+  if [[ "$sent_any" == "false" ]]; then
+    echo "[start.sh] Notifications skipped (configure Slack, Discord, Telegram, ntfy, or iMessage in ${ENV_FILE})."
   fi
 }
 
@@ -266,7 +344,7 @@ for _ in $(seq 1 60); do
 done
 
 if [[ -n "$PUBLIC_URL" ]]; then
-  notify_slack "$PUBLIC_URL"
+  notify_all "$PUBLIC_URL"
 fi
 
 echo ""

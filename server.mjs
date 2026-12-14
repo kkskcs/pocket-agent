@@ -36,7 +36,7 @@ function loadEnvFile(filePath) {
 
 loadEnvFile(path.join(__dirname, 'config.env'));
 
-const RAW_UPLOAD_DIR = process.env.UPLOAD_DIR || '/tmp/web-terminal-uploads';
+const RAW_UPLOAD_DIR = process.env.UPLOAD_DIR || '/tmp/pocket-agent-uploads';
 const UPLOAD_BASE_DIR = path.resolve(
   RAW_UPLOAD_DIR.startsWith('~') ? path.join(HOME_DIR, RAW_UPLOAD_DIR.slice(1)) : RAW_UPLOAD_DIR
 );
