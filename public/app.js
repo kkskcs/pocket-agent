@@ -799,7 +799,7 @@ function connectSessionWs(ctx) {
 
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   updateCtxStatus(ctx, '', 'Connecting...');
-  const ws = new WebSocket(`${proto}//${location.host}/ws?sessionId=${encodeURIComponent(ctx.id)}`);
+  const ws = new WebSocket(`${proto}//${location.host}/ws?sessionId=${encodeURIComponent(ctx.id)}&since=${ctx.lastSeq || 0}`);
   ctx.ws = ws;
 
   ws.onopen = () => {
@@ -834,9 +834,11 @@ function connectSessionWs(ctx) {
       return;
     }
     if (msg.type === 'replay') {
+      if (typeof msg.seq === 'number') ctx.lastSeq = msg.seq;
       ctx.term.reset();
       ctx.term.write(trimReplayData(msg.data), () => ctx.term.scrollToBottom());
     } else if (msg.type === 'output') {
+      if (typeof msg.seq === 'number') ctx.lastSeq = msg.seq;
       ctx.term.write(msg.data);
     } else if (msg.type === 'status') {
       if (msg.status === 'exited') {

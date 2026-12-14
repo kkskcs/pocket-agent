@@ -44,7 +44,8 @@ const UPLOAD_BASE_DIR = path.resolve(
 const PORT = Number(process.env.PORT || 3789);
 const HOST = '127.0.0.1';
 const SHELL_BIN = process.env.SHELL || '/bin/zsh';
-const MAX_HISTORY_BYTES = 256 * 1024;
+const MAX_HISTORY_BYTES = 64 * 1024;
+const MAX_REPLAY_CHARS = 32 * 1024;
 const SESSION_COOKIE_NAME = 'pa_session';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -270,8 +271,7 @@ function isWithinHome(realPath) {
 }
 
 function resolveSafeDir(requestedPath) {
-  const defaultWorkspace = path.join(HOME_DIR, 'Workspace');
-  const fallback = fs.existsSync(defaultWorkspace) ? defaultWorkspace : HOME_DIR;
+  const fallback = process.env.DEFAULT_CWD || HOME_DIR;
   const target = requestedPath && typeof requestedPath === 'string' ? requestedPath : fallback;
   const expanded = target.startsWith('~')
     ? path.join(HOME_DIR, target.slice(1))
@@ -398,12 +398,29 @@ function serializeSession(s) {
 }
 
 function appendHistory(session, text) {
-  session.history.push(text);
-  session.historyBytes += Buffer.byteLength(text, 'utf8');
+  session.seq += 1;
+  const bytes = Buffer.byteLength(text, 'utf8');
+  session.history.push({ seq: session.seq, data: text, bytes });
+  session.historyBytes += bytes;
   while (session.historyBytes > MAX_HISTORY_BYTES && session.history.length > 1) {
     const removed = session.history.shift();
-    session.historyBytes -= Buffer.byteLength(removed, 'utf8');
+    session.historyBytes -= removed.bytes;
   }
+}
+
+function trimReplay(data) {
+  if (!data || data.length <= MAX_REPLAY_CHARS) return data || '';
+  let tail = data.slice(data.length - MAX_REPLAY_CHARS);
+  const nlIdx = tail.indexOf('\n');
+  if (nlIdx >= 0 && nlIdx < 4096) {
+    tail = tail.slice(nlIdx + 1);
+  } else {
+    const escIdx = tail.indexOf('\x1b[');
+    if (escIdx > 0 && escIdx < 1024) {
+      tail = tail.slice(escIdx);
+    }
+  }
+  return '\x1b[0m' + tail;
 }
 
 function broadcast(session, payload) {
@@ -462,6 +479,7 @@ function createPtySession({ cwd, title, cols = 120, rows = 36 }) {
     proc,
     history: [],
     historyBytes: 0,
+    seq: 0,
     clients: new Set(),
   };
 
@@ -479,7 +497,7 @@ function createPtySession({ cwd, title, cols = 120, rows = 36 }) {
     const chunk = pendingOutput;
     pendingOutput = '';
     appendHistory(session, chunk);
-    broadcast(session, { type: 'output', data: chunk });
+    broadcast(session, { type: 'output', seq: session.seq, data: chunk });
   }
 
   function queueOutput(text) {
@@ -1094,11 +1112,30 @@ server.on('upgrade', (req, socket, head) => {
   upstream.on('close', () => socket.destroy());
 });
 
-wss.on('connection', (ws, _req, session) => {
+wss.on('connection', (ws, req, session) => {
   session.clients.add(ws);
 
-  if (session.history.length > 0) {
-    ws.send(JSON.stringify({ type: 'replay', data: session.history.join('') }));
+  const reqUrl = new URL(req.url || '/', 'http://localhost');
+  const since = Number(reqUrl.searchParams.get('since') || 0);
+
+  if (since > 0 && since <= session.seq) {
+    if (since < session.seq) {
+      if (session.history.length > 0 && since >= session.history[0].seq - 1) {
+        const missed = session.history
+          .filter((c) => c.seq > since)
+          .map((c) => c.data)
+          .join('');
+        if (missed) {
+          ws.send(JSON.stringify({ type: 'output', seq: session.seq, data: missed }));
+        }
+      } else if (session.history.length > 0) {
+        const joined = session.history.map((c) => c.data).join('');
+        ws.send(JSON.stringify({ type: 'replay', seq: session.seq, data: trimReplay(joined) }));
+      }
+    }
+  } else if (session.history.length > 0) {
+    const joined = session.history.map((c) => c.data).join('');
+    ws.send(JSON.stringify({ type: 'replay', seq: session.seq, data: trimReplay(joined) }));
   }
   ws.send(
     JSON.stringify({
