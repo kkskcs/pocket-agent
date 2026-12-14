@@ -308,6 +308,7 @@ let modalHistoryPushed = false;
 let currentViewerFileUrl = '';
 let currentViewerFileName = '';
 let cachedShareFile = null;
+let viewerTextMode = false;
 function pushModalHistory() {
   if (modalHistoryPushed) return;
   try {
@@ -335,6 +336,7 @@ function setFileViewerFullscreen(enabled) {
 function closeFileViewer(fromPopState = false) {
   fileViewerOverlay?.classList.add('hidden');
   setFileViewerFullscreen(false);
+  viewerTextMode = false;
   currentViewerFileUrl = '';
   currentViewerFileName = '';
   cachedShareFile = null;
@@ -391,6 +393,30 @@ async function shareOrDownloadFile(file) {
 }
 
 async function saveCurrentViewerFile(triggerBtn) {
+  if (viewerTextMode && fileViewerPre) {
+    const text = fileViewerPre.textContent || '';
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      }
+      if (triggerBtn) {
+        triggerBtn.textContent = tr('viewer.copied');
+        setTimeout(() => {
+          if (viewerTextMode && triggerBtn) triggerBtn.textContent = tr('viewer.copyAll');
+        }, 1200);
+      }
+    } catch {}
+    return;
+  }
   if (!currentViewerFileUrl || !triggerBtn) return;
   const defaultLabel = triggerBtn === fileViewerFallbackDl ? tr('viewer.fileSave') : tr('viewer.save');
   let needsRetryTap = false;
@@ -449,6 +475,7 @@ async function openLocalFile(rawPath, sessionId) {
   if (cleaned.startsWith('file://')) cleaned = cleaned.slice(7);
   cleaned = cleaned.replace(/#L\d+(?:-L?\d+)?$/i, '').replace(/:\d+(?::\d+)?$/, '');
   if (!cleaned || !fileViewerOverlay) return;
+  viewerTextMode = false;
   const fileUrl = `/api/file?path=${encodeURIComponent(cleaned)}&sessionId=${encodeURIComponent(sessionId || '')}&_t=${Date.now()}`;
   const fileName = cleaned.split('/').pop() || '파일';
 
@@ -1349,6 +1376,54 @@ resetSettingsBtn?.addEventListener('click', () => {
 document.getElementById('refresh-btn')?.addEventListener('click', () => {
   location.reload();
 });
+
+const selectTextBtn = document.getElementById('select-text-btn');
+
+function extractTerminalText(ctx, maxLines = 500) {
+  const buf = ctx?.term?.buffer?.active;
+  if (!buf) return '';
+  const start = Math.max(0, buf.length - maxLines);
+  const lines = [];
+  for (let i = start; i < buf.length; i++) {
+    const line = buf.getLine(i);
+    if (!line) continue;
+    const text = line.translateToString(true);
+    if (line.isWrapped && lines.length > 0) {
+      lines[lines.length - 1] += text;
+    } else {
+      lines.push(text);
+    }
+  }
+  while (lines.length > 0 && lines[lines.length - 1] === '') {
+    lines.pop();
+  }
+  return lines.join('\n');
+}
+
+function openTerminalTextViewer() {
+  const ctx = getActiveCtx();
+  if (!ctx || !fileViewerOverlay || !fileViewerPre) return;
+  viewerTextMode = true;
+  currentViewerFileUrl = '';
+  currentViewerFileName = '';
+  cachedShareFile = null;
+  if (fileViewerTitle) fileViewerTitle.textContent = tr('viewer.terminalText');
+  if (fileViewerDownloadBtn) {
+    fileViewerDownloadBtn.disabled = false;
+    fileViewerDownloadBtn.textContent = tr('viewer.copyAll');
+  }
+  hideAllFileViewerBodies();
+  setFileViewerFullscreen(false);
+  fileViewerPre.textContent = extractTerminalText(ctx, 500);
+  fileViewerPre.classList.remove('hidden');
+  fileViewerOverlay.classList.remove('hidden');
+  pushModalHistory();
+  requestAnimationFrame(() => {
+    fileViewerPre.scrollTop = fileViewerPre.scrollHeight;
+  });
+}
+
+selectTextBtn?.addEventListener('click', openTerminalTextViewer);
 
 toggleBarBtn.addEventListener('click', () => {
   helperBar.classList.toggle('hidden');
