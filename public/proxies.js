@@ -5,6 +5,92 @@ const stripPrefixInput = document.getElementById('strip-prefix-input');
 const proxyError = document.getElementById('proxy-error');
 const proxyList = document.getElementById('proxy-list');
 const logoutBtn = document.getElementById('logout-btn');
+const proxyViewerOverlay = document.getElementById('proxy-viewer-overlay');
+const proxyViewerBackBtn = document.getElementById('proxy-viewer-back-btn');
+const proxyViewerTitle = document.getElementById('proxy-viewer-title');
+const proxyViewerCopyBtn = document.getElementById('proxy-viewer-copy-btn');
+const proxyViewerReloadBtn = document.getElementById('proxy-viewer-reload-btn');
+const proxyViewerFrame = document.getElementById('proxy-viewer-frame');
+
+let proxyHistoryPushed = false;
+let currentProxyFullUrl = '';
+function isStandalonePwa() {
+  return (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    window.navigator.standalone === true
+  );
+}
+
+function openProxyOverlay(url, label) {
+  if (!proxyViewerOverlay || !proxyViewerFrame) return;
+  let fullUrl = label || url;
+  try {
+    fullUrl = new URL(url, location.origin).href;
+  } catch {}
+  currentProxyFullUrl = fullUrl;
+  if (proxyViewerTitle) {
+    proxyViewerTitle.textContent = fullUrl;
+    proxyViewerTitle.title = fullUrl;
+  }
+  proxyViewerFrame.src = url;
+  proxyViewerOverlay.classList.remove('hidden');
+  if (!proxyHistoryPushed) {
+    try {
+      history.pushState({ proxyViewer: true }, '');
+      proxyHistoryPushed = true;
+    } catch {}
+  }
+}
+
+function closeProxyOverlay(fromPopState = false) {
+  proxyViewerOverlay?.classList.add('hidden');
+  if (proxyViewerFrame) proxyViewerFrame.src = 'about:blank';
+  if (!fromPopState && proxyHistoryPushed) {
+    proxyHistoryPushed = false;
+    try { history.back(); } catch {}
+  }
+}
+
+proxyViewerBackBtn?.addEventListener('click', () => closeProxyOverlay(false));
+proxyViewerCopyBtn?.addEventListener('click', async () => {
+  if (!currentProxyFullUrl) return;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(currentProxyFullUrl);
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = currentProxyFullUrl;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    const orig = proxyViewerCopyBtn.innerHTML;
+    proxyViewerCopyBtn.textContent = '✓';
+    setTimeout(() => {
+      proxyViewerCopyBtn.innerHTML = orig;
+    }, 1200);
+  } catch {}
+});
+proxyViewerReloadBtn?.addEventListener('click', () => {
+  if (proxyViewerFrame && proxyViewerFrame.src && proxyViewerFrame.src !== 'about:blank') {
+    proxyViewerFrame.src = proxyViewerFrame.src;
+  }
+});
+window.addEventListener('popstate', () => {
+  if (proxyViewerOverlay && !proxyViewerOverlay.classList.contains('hidden')) {
+    proxyHistoryPushed = false;
+    closeProxyOverlay(true);
+  }
+});
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && proxyViewerOverlay && !proxyViewerOverlay.classList.contains('hidden')) {
+    e.preventDefault();
+    closeProxyOverlay(false);
+  }
+});
 
 const tr = (k, v) => (window.t ? window.t(k, v) : k);
 
@@ -57,6 +143,12 @@ function renderProxies(items) {
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
     link.textContent = `${item.subpath}/`;
+    link.addEventListener('click', (e) => {
+      if (isStandalonePwa()) {
+        e.preventDefault();
+        openProxyOverlay(`${item.subpath}/`, `${item.subpath}/`);
+      }
+    });
 
     const target = document.createElement('div');
     target.className = 'proxy-target';
@@ -80,6 +172,12 @@ function renderProxies(items) {
     openBtn.target = '_blank';
     openBtn.rel = 'noopener noreferrer';
     openBtn.textContent = tr('proxy.open');
+    openBtn.addEventListener('click', (e) => {
+      if (isStandalonePwa()) {
+        e.preventDefault();
+        openProxyOverlay(`${item.subpath}/`, `${item.subpath}/`);
+      }
+    });
 
     const delBtn = document.createElement('button');
     delBtn.type = 'button';
