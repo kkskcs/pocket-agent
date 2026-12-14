@@ -1245,3 +1245,43 @@ body.proxies-body {
 .proxy-viewer-url::-webkit-scrollbar {
   display: none;
 }
+
+@keyframes tab-dot-pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.tab-item:not(.active) .tab-dot.running {
+  background: #15803d;
+  opacity: 0.75;
+}
+
+.tab-item.active .tab-dot.running {
+  background: #22c55e;
+}
+
+.tab-item:not(.active) .tab-dot.busy {
+  background: #b45309;
+  animation: tab-dot-pulse 1.1s ease-in-out infinite;
+}
+
+.tab-item.active .tab-dot.busy {
+  background: #f59e0b;
+  animation: tab-dot-pulse 1.1s ease-in-out infinite;
+}
+
+.session-dot.busy {
+  background: #b45309;
+  opacity: 0.9;
+  animation: tab-dot-pulse 1.1s ease-in-out infinite;
+}
+
+.session-dot.active.busy {
+  background: #f59e0b;
+  opacity: 1;
+  animation: tab-dot-pulse 1.1s ease-in-out infinite;
+}

@@ -818,6 +818,10 @@ function connectSessionWs(ctx) {
     clearTimeout(ctx.reconnectTimer);
     ctx.reconnectTimer = null;
   }
+  if (ctx.idleTimer) {
+    clearTimeout(ctx.idleTimer);
+    ctx.idleTimer = null;
+  }
   if (ctx.ws) {
     ctx.ws.onclose = null;
     ctx.ws.close();
@@ -866,6 +870,7 @@ function connectSessionWs(ctx) {
       ctx.term.write(trimReplayData(msg.data), () => ctx.term.scrollToBottom());
     } else if (msg.type === 'output') {
       if (typeof msg.seq === 'number') ctx.lastSeq = msg.seq;
+      if (msg.data) markSessionOutput(ctx);
       ctx.term.write(msg.data);
     } else if (msg.type === 'status') {
       if (msg.status === 'exited') {
@@ -1066,6 +1071,10 @@ function disposeSessionView(id) {
     clearTimeout(ctx.reconnectTimer);
     ctx.reconnectTimer = null;
   }
+  if (ctx.idleTimer) {
+    clearTimeout(ctx.idleTimer);
+    ctx.idleTimer = null;
+  }
   if (ctx.ws) {
     ctx.ws.onclose = null;
     ctx.ws.close();
@@ -1173,26 +1182,53 @@ async function loadSessions() {
   }
 }
 
+function syncSessionBusyUI(id, busy) {
+  sessionTabs?.querySelectorAll(`.tab-item[data-session-id="${id}"] .tab-dot`).forEach((el) => {
+    el.classList.toggle('busy', busy);
+  });
+  sessionDots?.querySelectorAll(`.session-dot[data-session-id="${id}"]`).forEach((el) => {
+    el.classList.toggle('busy', busy);
+  });
+}
+
+function markSessionOutput(ctx) {
+  if (!ctx) return;
+  if (!ctx.isBusy) {
+    ctx.isBusy = true;
+    syncSessionBusyUI(ctx.id, true);
+  }
+  if (ctx.idleTimer) clearTimeout(ctx.idleTimer);
+  ctx.idleTimer = setTimeout(() => {
+    ctx.idleTimer = null;
+    ctx.isBusy = false;
+    syncSessionBusyUI(ctx.id, false);
+  }, 2500);
+}
+
 function renderTabs() {
   sessionTabs.innerHTML = '';
   if (sessionDots) {
     sessionDots.innerHTML = '';
     sessionDots.classList.toggle('hidden', sessions.length === 0);
     for (const s of sessions) {
+      const busy = Boolean(sessionViews.get(s.id)?.isBusy);
       const d = document.createElement('span');
-      d.className = 'session-dot' + (s.id === activeSessionId ? ' active' : '');
+      d.className = 'session-dot' + (s.id === activeSessionId ? ' active' : '') + (busy ? ' busy' : '');
+      d.dataset.sessionId = s.id;
       d.title = s.title;
       d.addEventListener('click', () => attachSession(s.id));
       sessionDots.appendChild(d);
     }
   }
   for (const s of sessions) {
+    const busy = Boolean(sessionViews.get(s.id)?.isBusy);
     const tab = document.createElement('div');
     tab.className = 'tab-item' + (s.id === activeSessionId ? ' active' : '');
+    tab.dataset.sessionId = s.id;
     tab.setAttribute('role', 'tab');
 
     const dot = document.createElement('span');
-    dot.className = 'tab-dot' + (s.status === 'running' ? ' running' : '');
+    dot.className = 'tab-dot' + (s.status === 'running' ? ' running' : '') + (busy ? ' busy' : '');
 
     const label = document.createElement('span');
     label.textContent = s.title;
