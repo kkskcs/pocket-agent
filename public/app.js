@@ -542,7 +542,7 @@ function getDefaultTermPrefs() {
 function loadTermPrefs() {
   const def = getDefaultTermPrefs();
   try {
-    const raw = JSON.parse(localStorage.getItem('wt_term_prefs') || localStorage.getItem('agy_term_prefs') || 'null');
+    const raw = JSON.parse(localStorage.getItem('wt_term_prefs') || 'null');
     if (raw && typeof raw === 'object') {
       return {
         fontPreset: FONT_PRESETS[raw.fontPreset] ? raw.fontPreset : def.fontPreset,

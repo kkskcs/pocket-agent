@@ -3,6 +3,9 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
+LOCAL_BIN_DIR="$(pwd)/.bin"
+export PATH="${LOCAL_BIN_DIR}/node/bin:${LOCAL_BIN_DIR}:${PATH}"
+
 RUN_DIR=".run"
 mkdir -p "$RUN_DIR"
 
@@ -28,7 +31,7 @@ fi
 sleep 0.2
 
 CLI_PORT="${PORT:-}"
-ENV_FILE=".env"
+ENV_FILE="config.env"
 if [[ -f "$ENV_FILE" ]]; then
   set -a
   # shellcheck disable=SC1090

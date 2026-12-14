@@ -11,10 +11,6 @@ import { WebSocketServer } from 'ws';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const HOME_DIR = fs.realpathSync(os.homedir());
-const RAW_UPLOAD_DIR = process.env.UPLOAD_DIR || '/tmp/web-terminal-uploads';
-const UPLOAD_BASE_DIR = path.resolve(
-  RAW_UPLOAD_DIR.startsWith('~') ? path.join(HOME_DIR, RAW_UPLOAD_DIR.slice(1)) : RAW_UPLOAD_DIR
-);
 
 function loadEnvFile(filePath) {
   if (!fs.existsSync(filePath)) return;
@@ -38,25 +34,26 @@ function loadEnvFile(filePath) {
   }
 }
 
-loadEnvFile(path.join(__dirname, '.env'));
+loadEnvFile(path.join(__dirname, 'config.env'));
+
+const RAW_UPLOAD_DIR = process.env.UPLOAD_DIR || '/tmp/web-terminal-uploads';
+const UPLOAD_BASE_DIR = path.resolve(
+  RAW_UPLOAD_DIR.startsWith('~') ? path.join(HOME_DIR, RAW_UPLOAD_DIR.slice(1)) : RAW_UPLOAD_DIR
+);
 
 const PORT = Number(process.env.PORT || 3789);
 const HOST = '127.0.0.1';
 const SHELL_BIN = process.env.SHELL || '/bin/zsh';
 const MAX_HISTORY_BYTES = 256 * 1024;
-const SESSION_COOKIE_NAME = 'wt_session';
+const SESSION_COOKIE_NAME = 'pa_session';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 const PASSWORD =
-  process.env.WEB_TERMINAL_PASSWORD ||
-  process.env.AGY_WEB_PASSWORD ||
-  crypto.randomBytes(12).toString('base64url');
+  process.env.POCKET_AGENT_PASSWORD || crypto.randomBytes(12).toString('base64url');
 const SESSION_SECRET =
-  process.env.WEB_TERMINAL_SESSION_SECRET ||
-  process.env.AGY_SESSION_SECRET ||
-  crypto.randomBytes(32).toString('hex');
+  process.env.POCKET_AGENT_SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 
-if (!process.env.WEB_TERMINAL_PASSWORD && !process.env.AGY_WEB_PASSWORD) {
+if (!process.env.POCKET_AGENT_PASSWORD) {
   console.log(`[auth] Generated temporary password: ${PASSWORD}`);
 }
 
