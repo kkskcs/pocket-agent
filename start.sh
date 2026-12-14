@@ -349,6 +349,11 @@ fi
 
 echo ""
 echo "=========================================================="
+
+if [[ -n "$PUBLIC_URL" ]]; then
+  echo "  Scan with your phone:"
+  node -e 'import("qrcode-terminal").then((m) => m.default.generate(process.argv[1], { small: true })).catch(() => {})' "$PUBLIC_URL" || true
+fi
 echo "  Pocket Agent is running"
 echo "  Config     : ${ENV_FILE}"
 echo "  Public URL : ${PUBLIC_URL:-'(waiting... check log)'}"
@@ -361,6 +366,11 @@ else
   echo "  Press Ctrl+C to stop"
 fi
 echo "=========================================================="
+
+if [[ -n "$PUBLIC_URL" ]]; then
+  echo "  Scan with your phone:"
+  node -e 'import("qrcode-terminal").then((m) => m.default.generate(process.argv[1], { small: true })).catch(() => {})' "$PUBLIC_URL" || true
+fi
 
 if [[ "$DAEMON_MODE" == "true" ]]; then
   exit 0
