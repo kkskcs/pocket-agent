@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Pocket Agent" />
+  <meta name="theme-color" content="#0d1117" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/icons/icon-180.png" />
+  <title>Reverse Proxy - Pocket Agent</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="proxies-body">
+  <header class="topbar">
+    <div class="topbar-left">
+      <a href="/" class="btn btn-ghost btn-sm" data-i18n="proxy.back">← Terminal</a>
+      <span class="brand-title" data-i18n="proxy.title">Reverse Proxy</span>
+    </div>
+    <div class="topbar-right">
+      <button id="logout-btn" type="button" class="btn btn-ghost btn-sm" data-i18n="proxy.logout">Logout</button>
+    </div>
+  </header>
+
+  <main class="proxies-page">
+    <section class="proxy-card">
+      <h2 data-i18n="proxy.addTitle">Add Reverse Proxy</h2>
+      <p class="proxy-desc" data-i18n="proxy.addDesc">Enter a subpath and local port to expose a web or API server.</p>
+      <form id="proxy-form">
+        <div class="proxy-form-grid">
+          <div class="proxy-field">
+            <label class="field-label" for="subpath-input" data-i18n="proxy.subpath">Subpath</label>
+            <input id="subpath-input" type="text" placeholder="/app" required />
+          </div>
+          <div class="proxy-field">
+            <label class="field-label" for="port-input" data-i18n="proxy.port">Localhost Port</label>
+            <input id="port-input" type="text" inputmode="numeric" placeholder="3000" required />
+          </div>
+          <button type="submit" class="btn btn-primary" data-i18n="proxy.add">Add</button>
+        </div>
+        <label class="checkbox-row" style="margin-top: 10px;">
+          <input id="strip-prefix-input" type="checkbox" checked />
+          <span data-i18n="proxy.stripPrefix">Strip Prefix (/app/foo → /foo)</span>
+        </label>
+        <p id="proxy-error" class="error-text hidden" role="alert" style="margin-top: 8px;"></p>
+      </form>
+    </section>
+
+    <section class="proxy-card">
+      <h2 data-i18n="proxy.listTitle">Active Proxies</h2>
+      <div id="proxy-list" class="proxy-list"></div>
+    </section>
+  </main>
+
+  <script src="/i18n.js?v=1"></script>
+  <script src="/proxies.js?v=2"></script>
+</body>
+</html>

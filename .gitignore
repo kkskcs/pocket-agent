@@ -1,0 +1,8 @@
+node_modules/
+.env
+*.log
+proxies.json
+.run/
+.bin/
+__pycache__/
+.DS_Store

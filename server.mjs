@@ -1,0 +1,1144 @@
+import http from 'node:http';
+import net from 'node:net';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { spawn } from 'node:child_process';
+import { StringDecoder } from 'node:string_decoder';
+import { fileURLToPath } from 'node:url';
+import { WebSocketServer } from 'ws';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const HOME_DIR = fs.realpathSync(os.homedir());
+const RAW_UPLOAD_DIR = process.env.UPLOAD_DIR || '/tmp/web-terminal-uploads';
+const UPLOAD_BASE_DIR = path.resolve(
+  RAW_UPLOAD_DIR.startsWith('~') ? path.join(HOME_DIR, RAW_UPLOAD_DIR.slice(1)) : RAW_UPLOAD_DIR
+);
+
+function loadEnvFile(filePath) {
+  if (!fs.existsSync(filePath)) return;
+  const lines = fs.readFileSync(filePath, 'utf8').split(/\r?\n/);
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const eq = line.indexOf('=');
+    if (eq <= 0) continue;
+    const key = line.slice(0, eq).trim();
+    let val = line.slice(eq + 1).trim();
+    if (
+      (val.startsWith('"') && val.endsWith('"')) ||
+      (val.startsWith("'") && val.endsWith("'"))
+    ) {
+      val = val.slice(1, -1);
+    }
+    if (!(key in process.env)) {
+      process.env[key] = val;
+    }
+  }
+}
+
+loadEnvFile(path.join(__dirname, '.env'));
+
+const PORT = Number(process.env.PORT || 3789);
+const HOST = '127.0.0.1';
+const SHELL_BIN = process.env.SHELL || '/bin/zsh';
+const MAX_HISTORY_BYTES = 256 * 1024;
+const SESSION_COOKIE_NAME = 'wt_session';
+const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+const PASSWORD =
+  process.env.WEB_TERMINAL_PASSWORD ||
+  process.env.AGY_WEB_PASSWORD ||
+  crypto.randomBytes(12).toString('base64url');
+const SESSION_SECRET =
+  process.env.WEB_TERMINAL_SESSION_SECRET ||
+  process.env.AGY_SESSION_SECRET ||
+  crypto.randomBytes(32).toString('hex');
+
+if (!process.env.WEB_TERMINAL_PASSWORD && !process.env.AGY_WEB_PASSWORD) {
+  console.log(`[auth] Generated temporary password: ${PASSWORD}`);
+}
+
+const VENDOR_FILES = new Map([
+  [
+    '/vendor/xterm/xterm.js',
+    {
+      file: path.join(__dirname, 'node_modules/@xterm/xterm/lib/xterm.js'),
+      type: 'application/javascript; charset=utf-8',
+    },
+  ],
+  [
+    '/vendor/xterm/xterm.css',
+    {
+      file: path.join(__dirname, 'node_modules/@xterm/xterm/css/xterm.css'),
+      type: 'text/css; charset=utf-8',
+    },
+  ],
+  [
+    '/vendor/xterm/addon-fit.js',
+    {
+      file: path.join(__dirname, 'node_modules/@xterm/addon-fit/lib/addon-fit.js'),
+      type: 'application/javascript; charset=utf-8',
+    },
+  ],
+  [
+    '/vendor/xterm/addon-unicode11.js',
+    {
+      file: path.join(__dirname, 'node_modules/@xterm/addon-unicode11/lib/addon-unicode11.js'),
+      type: 'application/javascript; charset=utf-8',
+    },
+  ],
+  [
+    '/vendor/xterm/addon-webgl.js',
+    {
+      file: path.join(__dirname, 'node_modules/@xterm/addon-webgl/lib/addon-webgl.js'),
+      type: 'application/javascript; charset=utf-8',
+    },
+  ],
+  [
+    '/vendor/xterm/addon-image.js',
+    {
+      file: path.join(__dirname, 'node_modules/@xterm/addon-image/lib/addon-image.js'),
+      type: 'application/javascript; charset=utf-8',
+    },
+  ],
+]);
+
+const STATIC_FILES = new Map([
+  ['/', { file: path.join(__dirname, 'public/index.html'), type: 'text/html; charset=utf-8' }],
+  ['/index.html', { file: path.join(__dirname, 'public/index.html'), type: 'text/html; charset=utf-8' }],
+  ['/styles.css', { file: path.join(__dirname, 'public/styles.css'), type: 'text/css; charset=utf-8' }],
+  ['/app.js', { file: path.join(__dirname, 'public/app.js'), type: 'application/javascript; charset=utf-8' }],
+  ['/i18n.js', { file: path.join(__dirname, 'public/i18n.js'), type: 'application/javascript; charset=utf-8' }],
+  ['/proxies', { file: path.join(__dirname, 'public/proxies.html'), type: 'text/html; charset=utf-8' }],
+  ['/proxies.html', { file: path.join(__dirname, 'public/proxies.html'), type: 'text/html; charset=utf-8' }],
+  ['/proxies.js', { file: path.join(__dirname, 'public/proxies.js'), type: 'application/javascript; charset=utf-8' }],
+  ['/manifest.webmanifest', { file: path.join(__dirname, 'public/manifest.webmanifest'), type: 'application/manifest+json; charset=utf-8' }],
+  ['/sw.js', { file: path.join(__dirname, 'public/sw.js'), type: 'application/javascript; charset=utf-8' }],
+  ['/icons/icon-180.png', { file: path.join(__dirname, 'public/icons/icon-180.png'), type: 'image/png' }],
+  ['/icons/icon-192.png', { file: path.join(__dirname, 'public/icons/icon-192.png'), type: 'image/png' }],
+  ['/icons/icon-512.png', { file: path.join(__dirname, 'public/icons/icon-512.png'), type: 'image/png' }],
+]);
+
+// Per-IP login rate limiter: max 5 failed attempts per 5 minutes
+const loginAttempts = new Map();
+const RATE_LIMIT_MAX = 5;
+const RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000;
+
+function getClientIp(req) {
+  const cfIp = req.headers['cf-connecting-ip'];
+  if (typeof cfIp === 'string' && cfIp.trim()) return cfIp.trim();
+  const xff = req.headers['x-forwarded-for'];
+  if (typeof xff === 'string' && xff.trim()) {
+    return xff.split(',')[0].trim();
+  }
+  return req.socket.remoteAddress || 'unknown';
+}
+
+function isRateLimited(ip) {
+  const now = Date.now();
+  const entry = loginAttempts.get(ip);
+  if (!entry) return false;
+  if (now - entry.firstFailAt > RATE_LIMIT_WINDOW_MS) {
+    loginAttempts.delete(ip);
+    return false;
+  }
+  return entry.count >= RATE_LIMIT_MAX;
+}
+
+function recordLoginFailure(ip) {
+  const now = Date.now();
+  const entry = loginAttempts.get(ip);
+  if (!entry || now - entry.firstFailAt > RATE_LIMIT_WINDOW_MS) {
+    loginAttempts.set(ip, { count: 1, firstFailAt: now });
+  } else {
+    entry.count += 1;
+  }
+}
+
+function clearLoginFailures(ip) {
+  loginAttempts.delete(ip);
+}
+
+function sha256(str) {
+  return crypto.createHash('sha256').update(str, 'utf8').digest();
+}
+
+function verifyPassword(input) {
+  if (typeof input !== 'string') return false;
+  return crypto.timingSafeEqual(sha256(input), sha256(PASSWORD));
+}
+
+function signToken(payloadObj) {
+  const payload = Buffer.from(JSON.stringify(payloadObj), 'utf8').toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', SESSION_SECRET)
+    .update(payload)
+    .digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function verifyToken(token) {
+  if (typeof token !== 'string') return null;
+  const dot = token.indexOf('.');
+  if (dot <= 0) return null;
+  const payload = token.slice(0, dot);
+  const sig = token.slice(dot + 1);
+  const expected = crypto
+    .createHmac('sha256', SESSION_SECRET)
+    .update(payload)
+    .digest('base64url');
+  const a = Buffer.from(sig, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  try {
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!data || typeof data.exp !== 'number' || Date.now() > data.exp) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+function parseCookies(req) {
+  const header = req.headers.cookie;
+  const out = {};
+  if (!header) return out;
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const k = part.slice(0, idx).trim();
+    const v = part.slice(idx + 1).trim();
+    out[k] = decodeURIComponent(v);
+  }
+  return out;
+}
+
+function isAuthenticated(req) {
+  const cookies = parseCookies(req);
+  return Boolean(verifyToken(cookies[SESSION_COOKIE_NAME]));
+}
+
+function makeCookieHeader(req, value, maxAgeSeconds) {
+  const isHttps = req.headers['x-forwarded-proto'] === 'https';
+  const parts = [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(value)}`,
+    'HttpOnly',
+    'SameSite=Strict',
+    'Path=/',
+    `Max-Age=${maxAgeSeconds}`,
+  ];
+  if (isHttps) parts.push('Secure');
+  return parts.join('; ');
+}
+
+function sendJson(res, status, data, extraHeaders = {}) {
+  const body = JSON.stringify(data);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    ...extraHeaders,
+  });
+  res.end(body);
+}
+
+function readJsonBody(req, maxBytes = 64 * 1024) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > maxBytes) {
+        reject(Object.assign(new Error('Payload too large'), { status: 413 }));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (chunks.length === 0) return resolve({});
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+      } catch {
+        reject(Object.assign(new Error('Invalid JSON'), { status: 400 }));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function isWithinHome(realPath) {
+  return realPath === HOME_DIR || realPath.startsWith(HOME_DIR + path.sep);
+}
+
+function resolveSafeDir(requestedPath) {
+  const defaultWorkspace = path.join(HOME_DIR, 'Workspace');
+  const fallback = fs.existsSync(defaultWorkspace) ? defaultWorkspace : HOME_DIR;
+  const target = requestedPath && typeof requestedPath === 'string' ? requestedPath : fallback;
+  const expanded = target.startsWith('~')
+    ? path.join(HOME_DIR, target.slice(1))
+    : target;
+  const real = fs.realpathSync(path.resolve(expanded));
+  if (!isWithinHome(real)) {
+    throw Object.assign(new Error('Path must stay inside home directory'), { status: 403 });
+  }
+  const stat = fs.statSync(real);
+  if (!stat.isDirectory()) {
+    throw Object.assign(new Error('Path is not a directory'), { status: 400 });
+  }
+  return real;
+}
+
+// Proxy store
+const PROXIES_FILE = process.env.PROXIES_FILE || path.join(__dirname, 'proxies.json');
+const RESERVED_PREFIXES = [
+  '/api',
+  '/ws',
+  '/vendor',
+  '/proxies',
+  '/index.html',
+  '/styles.css',
+  '/app.js',
+  '/proxies.html',
+  '/proxies.js',
+  '/manifest.webmanifest',
+  '/sw.js',
+  '/icons',
+];
+
+let proxies = [];
+
+function loadProxies() {
+  try {
+    if (!fs.existsSync(PROXIES_FILE)) {
+      proxies = [];
+      return;
+    }
+    const raw = JSON.parse(fs.readFileSync(PROXIES_FILE, 'utf8'));
+    if (Array.isArray(raw)) {
+      proxies = raw.filter((p) => p && typeof p.id === 'string' && typeof p.subpath === 'string' && Number.isInteger(p.port));
+    }
+  } catch {
+    proxies = [];
+  }
+}
+
+function saveProxies() {
+  fs.writeFileSync(PROXIES_FILE, JSON.stringify(proxies, null, 2), 'utf8');
+}
+
+function normalizeSubpath(raw) {
+  if (typeof raw !== 'string') return '';
+  let s = raw.trim().replace(/\/+/g, '/');
+  if (!s.startsWith('/')) s = '/' + s;
+  if (s.length > 1 && s.endsWith('/')) s = s.slice(0, -1);
+  return s;
+}
+
+function validateProxyInput({ subpath, port, stripPrefix = true }) {
+  const normalized = normalizeSubpath(subpath);
+  if (!/^\/[a-zA-Z0-9/_-]{1,63}$/.test(normalized)) {
+    throw Object.assign(new Error('Subpath는 영문, 숫자, /, _, - 조합으로 /로 시작해야 합니다 (최대 64자).'), { status: 400 });
+  }
+  for (const reserved of RESERVED_PREFIXES) {
+    if (normalized === reserved || normalized.startsWith(reserved + '/')) {
+      throw Object.assign(new Error(`예약된 경로(${reserved})는 사용할 수 없습니다.`), { status: 400 });
+    }
+  }
+  const numPort = Number(port);
+  if (!Number.isInteger(numPort) || numPort < 1 || numPort > 65535) {
+    throw Object.assign(new Error('포트는 1~65535 사이의 정수여야 합니다.'), { status: 400 });
+  }
+  if (numPort === PORT) {
+    throw Object.assign(new Error(`서버 자체 포트(${PORT})는 프록시 대상으로 지정할 수 없습니다.`), { status: 400 });
+  }
+  if (proxies.some((p) => p.subpath === normalized)) {
+    throw Object.assign(new Error(`이미 등록된 subpath(${normalized})입니다.`), { status: 409 });
+  }
+  return {
+    subpath: normalized,
+    port: numPort,
+    stripPrefix: Boolean(stripPrefix),
+  };
+}
+
+function matchProxy(pathname) {
+  let best = null;
+  for (const rule of proxies) {
+    if (pathname === rule.subpath || pathname.startsWith(rule.subpath + '/')) {
+      if (!best || rule.subpath.length > best.subpath.length) {
+        best = rule;
+      }
+    }
+  }
+  return best;
+}
+
+function getUpstreamPath(rule, pathname, search) {
+  if (rule.stripPrefix) {
+    const stripped = pathname.slice(rule.subpath.length) || '/';
+    return stripped + search;
+  }
+  return pathname + search;
+}
+
+loadProxies();
+
+// Session store
+const sessions = new Map();
+
+function serializeSession(s) {
+  return {
+    id: s.id,
+    title: s.title,
+    mode: s.mode,
+    cwd: s.cwd,
+    status: s.status,
+    createdAt: s.createdAt,
+    exitCode: s.exitCode,
+  };
+}
+
+function appendHistory(session, text) {
+  session.history.push(text);
+  session.historyBytes += Buffer.byteLength(text, 'utf8');
+  while (session.historyBytes > MAX_HISTORY_BYTES && session.history.length > 1) {
+    const removed = session.history.shift();
+    session.historyBytes -= Buffer.byteLength(removed, 'utf8');
+  }
+}
+
+function broadcast(session, payload) {
+  const msg = JSON.stringify(payload);
+  for (const ws of session.clients) {
+    if (ws.readyState === 1) {
+      ws.send(msg);
+    }
+  }
+}
+
+function createPtySession({ cwd, title, cols = 120, rows = 36 }) {
+  const safeCwd = resolveSafeDir(cwd);
+  const safeMode = 'shell';
+  const id = crypto.randomBytes(6).toString('hex');
+  const sessionTitle =
+    (typeof title === 'string' && title.trim()) ||
+    `${path.basename(SHELL_BIN) || 'shell'} · ${path.basename(safeCwd) || safeCwd}`;
+
+  const targetCmd = [SHELL_BIN, '-l'];
+  const basePath = process.env.PATH || '/usr/bin:/bin';
+  const fullPath = `${path.join(HOME_DIR, '.local/bin')}:/opt/homebrew/bin:/usr/local/bin:${basePath}`;
+
+  const initCols = Math.max(20, Math.min(Number(cols) || 120, 400));
+  const initRows = Math.max(10, Math.min(Number(rows) || 36, 200));
+
+  const proc = spawn(
+    'python3',
+    [path.join(__dirname, 'pty_bridge.py'), ...targetCmd],
+    {
+      cwd: safeCwd,
+      env: {
+        ...process.env,
+        PATH: fullPath,
+        HOME: HOME_DIR,
+        TERM: 'xterm-256color',
+        COLORTERM: 'truecolor',
+        LANG: process.env.LANG || 'en_US.UTF-8',
+        PTY_COLS: String(initCols),
+        PTY_ROWS: String(initRows),
+      },
+      stdio: ['pipe', 'pipe', 'pipe', 'pipe'],
+    }
+  );
+
+  const session = {
+    id,
+    title: sessionTitle,
+    mode: safeMode,
+    cwd: safeCwd,
+    status: 'running',
+    createdAt: new Date().toISOString(),
+    exitCode: null,
+    cols: initCols,
+    rows: initRows,
+    proc,
+    history: [],
+    historyBytes: 0,
+    clients: new Set(),
+  };
+
+  const stdoutDecoder = new StringDecoder('utf8');
+  const stderrDecoder = new StringDecoder('utf8');
+  let pendingOutput = '';
+  let flushTimer = null;
+
+  function flushOutput() {
+    if (flushTimer) {
+      clearTimeout(flushTimer);
+      flushTimer = null;
+    }
+    if (!pendingOutput) return;
+    const chunk = pendingOutput;
+    pendingOutput = '';
+    appendHistory(session, chunk);
+    broadcast(session, { type: 'output', data: chunk });
+  }
+
+  function queueOutput(text) {
+    if (!text) return;
+    pendingOutput += text;
+    if (pendingOutput.length >= 16384) {
+      flushOutput();
+    } else if (!flushTimer) {
+      flushTimer = setTimeout(flushOutput, 8);
+    }
+  }
+
+  proc.stdout.on('data', (chunk) => {
+    queueOutput(stdoutDecoder.write(chunk));
+  });
+
+  proc.stderr.on('data', (chunk) => {
+    queueOutput(stderrDecoder.write(chunk));
+  });
+
+  proc.on('exit', (code, signal) => {
+    const tail = stdoutDecoder.end() + stderrDecoder.end();
+    if (tail) {
+      pendingOutput += tail;
+    }
+    flushOutput();
+    session.status = 'exited';
+    session.exitCode = code ?? (signal ? 128 : 0);
+    broadcast(session, {
+      type: 'status',
+      status: session.status,
+      exitCode: session.exitCode,
+    });
+    sessions.delete(session.id);
+    setTimeout(() => {
+      for (const ws of session.clients) {
+        try {
+          ws.close(1000, 'Session exited');
+        } catch {}
+      }
+    }, 100);
+  });
+
+  sessions.set(id, session);
+  return session;
+}
+
+function killSession(session) {
+  if (session.status === 'running' && session.proc && !session.proc.killed) {
+    try {
+      session.proc.kill('SIGTERM');
+    } catch {}
+    setTimeout(() => {
+      if (session.status === 'running' && !session.proc.killed) {
+        try {
+          session.proc.kill('SIGKILL');
+        } catch {}
+      }
+    }, 2000);
+  }
+  for (const ws of session.clients) {
+    try {
+      ws.close(1000, 'Session closed');
+    } catch {}
+  }
+  sessions.delete(session.id);
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+  const pathname = url.pathname;
+
+  // Static & vendor files
+  const staticAsset = STATIC_FILES.get(pathname) || VENDOR_FILES.get(pathname);
+  if (req.method === 'GET' && staticAsset) {
+    if (!fs.existsSync(staticAsset.file)) {
+      res.writeHead(404);
+      res.end('Not found');
+      return;
+    }
+    res.writeHead(200, {
+      'Content-Type': staticAsset.type,
+      'Cache-Control': 'no-store',
+    });
+    fs.createReadStream(staticAsset.file).pipe(res);
+    return;
+  }
+
+  if (req.method === 'GET' && pathname.startsWith('/locales/') && pathname.endsWith('.json')) {
+    const code = pathname.slice('/locales/'.length, -'.json'.length);
+    if (!/^[a-zA-Z0-9_-]{2,16}$/.test(code)) {
+      res.writeHead(400);
+      res.end('Invalid locale');
+      return;
+    }
+    const localeFile = path.join(__dirname, 'public/locales', `${code}.json`);
+    if (!fs.existsSync(localeFile)) {
+      res.writeHead(404);
+      res.end('Not found');
+      return;
+    }
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+    });
+    fs.createReadStream(localeFile).pipe(res);
+    return;
+  }
+
+  if (req.method === 'GET' && pathname === '/api/locales') {
+    const localesDir = path.join(__dirname, 'public/locales');
+    const locales = [];
+    if (fs.existsSync(localesDir)) {
+      for (const entry of fs.readdirSync(localesDir)) {
+        if (!entry.endsWith('.json')) continue;
+        const code = entry.slice(0, -'.json'.length);
+        let name = code;
+        try {
+          const parsed = JSON.parse(fs.readFileSync(path.join(localesDir, entry), 'utf8'));
+          if (parsed?._meta?.name) name = String(parsed._meta.name);
+        } catch {}
+        locales.push({ code, name });
+      }
+    }
+    locales.sort((a, b) => {
+      if (a.code === 'en') return -1;
+      if (b.code === 'en') return 1;
+      return a.code.localeCompare(b.code);
+    });
+    return sendJson(res, 200, { locales });
+  }
+
+  // Auth endpoints
+  if (req.method === 'GET' && pathname === '/api/auth/status') {
+    return sendJson(res, 200, { authenticated: isAuthenticated(req) });
+  }
+
+  if (req.method === 'POST' && pathname === '/api/login') {
+    const ip = getClientIp(req);
+    if (isRateLimited(ip)) {
+      return sendJson(res, 429, {
+        error: '로그인 시도가 너무 많습니다. 5분 후 다시 시도하세요.',
+      });
+    }
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (err) {
+      return sendJson(res, err.status || 400, { error: err.message });
+    }
+    if (!verifyPassword(body.password)) {
+      recordLoginFailure(ip);
+      return sendJson(res, 401, { error: '비밀번호가 올바르지 않습니다.' });
+    }
+    clearLoginFailures(ip);
+    const token = signToken({ exp: Date.now() + SESSION_TTL_MS });
+    return sendJson(
+      res,
+      200,
+      { ok: true },
+      { 'Set-Cookie': makeCookieHeader(req, token, Math.floor(SESSION_TTL_MS / 1000)) }
+    );
+  }
+
+  if (req.method === 'POST' && pathname === '/api/logout') {
+    return sendJson(
+      res,
+      200,
+      { ok: true },
+      { 'Set-Cookie': makeCookieHeader(req, '', 0) }
+    );
+  }
+
+  // Protected API routes
+  if (pathname.startsWith('/api/')) {
+    if (!isAuthenticated(req)) {
+      return sendJson(res, 401, { error: 'Unauthorized' });
+    }
+
+    if (req.method === 'POST' && pathname === '/api/upload') {
+      const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+      const chunks = [];
+      let totalBytes = 0;
+      let aborted = false;
+
+      req.on('data', (chunk) => {
+        if (aborted) return;
+        totalBytes += chunk.length;
+        if (totalBytes > MAX_UPLOAD_BYTES) {
+          aborted = true;
+          sendJson(res, 413, { error: 'File too large (max 25MB)' });
+          req.destroy();
+          return;
+        }
+        chunks.push(chunk);
+      });
+
+      req.on('end', () => {
+        if (aborted) return;
+        try {
+          const rawName = decodeURIComponent(String(req.headers['x-file-name'] || 'upload.bin'));
+          const safeName = path.basename(rawName).replace(/[\x00/\\]/g, '_') || 'upload.bin';
+          const rawRel = req.headers['x-rel-path']
+            ? decodeURIComponent(String(req.headers['x-rel-path']))
+            : safeName;
+          const relParts = rawRel
+            .split(/[/\\]+/)
+            .filter((p) => p && p !== '.' && p !== '..');
+          const safeRel = relParts.length > 0 ? path.join(...relParts) : safeName;
+
+          const rawBatch = String(req.headers['x-batch-id'] || '').replace(/[^a-zA-Z0-9_-]/g, '');
+          const batchId = rawBatch || `${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+          const batchDir = path.join(UPLOAD_BASE_DIR, batchId);
+          const targetPath = path.resolve(batchDir, safeRel);
+
+          if (!targetPath.startsWith(batchDir + path.sep)) {
+            return sendJson(res, 403, { error: 'Invalid upload path' });
+          }
+
+          fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+          const buf = Buffer.concat(chunks);
+          fs.writeFileSync(targetPath, buf);
+
+          return sendJson(res, 201, {
+            path: targetPath,
+            batchDir,
+            name: safeName,
+            size: buf.length,
+          });
+        } catch (err) {
+          return sendJson(res, 400, { error: err.message });
+        }
+      });
+
+      req.on('error', () => {
+        if (!res.headersSent) sendJson(res, 400, { error: 'Upload failed' });
+      });
+      return;
+    }
+
+    if (req.method === 'GET' && pathname === '/api/file') {
+      try {
+        let rawPath = url.searchParams.get('path') || '';
+        const sessionId = url.searchParams.get('sessionId') || '';
+        const forceDownload = url.searchParams.get('download') === '1';
+
+        if (rawPath.startsWith('file://')) rawPath = rawPath.slice(7);
+        try { rawPath = decodeURIComponent(rawPath); } catch {}
+        rawPath = rawPath.replace(/#L\d+(?:-L?\d+)?$/i, '').replace(/:\d+(?::\d+)?$/, '');
+        if (!rawPath) {
+          return sendJson(res, 400, { error: 'Missing path' });
+        }
+
+        const baseCwd = (sessionId && sessions.get(sessionId)?.cwd) || process.cwd();
+        const expanded = rawPath.startsWith('~') ? path.join(HOME_DIR, rawPath.slice(1)) : rawPath;
+        const resolved = path.isAbsolute(expanded)
+          ? path.resolve(expanded)
+          : path.resolve(baseCwd, expanded);
+
+        if (!fs.existsSync(resolved)) {
+          return sendJson(res, 404, { error: 'File not found' });
+        }
+        const real = fs.realpathSync(resolved);
+        const realUploadBase = fs.existsSync(UPLOAD_BASE_DIR) ? fs.realpathSync(UPLOAD_BASE_DIR) : null;
+        const inUploadDir =
+          realUploadBase && (real === realUploadBase || real.startsWith(realUploadBase + path.sep));
+        if (!isWithinHome(real) && !inUploadDir) {
+          return sendJson(res, 403, { error: 'Path must stay inside home or upload directory' });
+        }
+        const stat = fs.statSync(real);
+        if (!stat.isFile()) {
+          return sendJson(res, 400, { error: 'Not a regular file' });
+        }
+
+        const ext = path.extname(real).toLowerCase();
+        const inlineMimeMap = {
+          '.png': 'image/png',
+          '.jpg': 'image/jpeg',
+          '.jpeg': 'image/jpeg',
+          '.gif': 'image/gif',
+          '.webp': 'image/webp',
+          '.svg': 'image/svg+xml',
+          '.ico': 'image/x-icon',
+          '.pdf': 'application/pdf',
+          '.html': 'text/html; charset=utf-8',
+          '.htm': 'text/html; charset=utf-8',
+          '.txt': 'text/plain; charset=utf-8',
+          '.md': 'text/plain; charset=utf-8',
+          '.json': 'application/json; charset=utf-8',
+          '.js': 'text/plain; charset=utf-8',
+          '.mjs': 'text/plain; charset=utf-8',
+          '.cjs': 'text/plain; charset=utf-8',
+          '.ts': 'text/plain; charset=utf-8',
+          '.tsx': 'text/plain; charset=utf-8',
+          '.jsx': 'text/plain; charset=utf-8',
+          '.css': 'text/plain; charset=utf-8',
+          '.py': 'text/plain; charset=utf-8',
+          '.sh': 'text/plain; charset=utf-8',
+          '.zsh': 'text/plain; charset=utf-8',
+          '.bash': 'text/plain; charset=utf-8',
+          '.yml': 'text/plain; charset=utf-8',
+          '.yaml': 'text/plain; charset=utf-8',
+          '.toml': 'text/plain; charset=utf-8',
+          '.xml': 'text/plain; charset=utf-8',
+          '.csv': 'text/plain; charset=utf-8',
+          '.log': 'text/plain; charset=utf-8',
+          '.env': 'text/plain; charset=utf-8',
+          '.sql': 'text/plain; charset=utf-8',
+          '.go': 'text/plain; charset=utf-8',
+          '.rs': 'text/plain; charset=utf-8',
+          '.java': 'text/plain; charset=utf-8',
+          '.c': 'text/plain; charset=utf-8',
+          '.cpp': 'text/plain; charset=utf-8',
+          '.h': 'text/plain; charset=utf-8',
+          '.mp3': 'audio/mpeg',
+          '.wav': 'audio/wav',
+          '.m4a': 'audio/mp4',
+        };
+        const downloadMimeMap = {
+          '.mp4': 'video/mp4',
+          '.webm': 'video/webm',
+          '.mov': 'video/quicktime',
+          '.m4v': 'video/x-m4v',
+          '.mkv': 'video/x-matroska',
+          '.avi': 'video/x-msvideo',
+          '.zip': 'application/zip',
+          '.tar': 'application/x-tar',
+          '.gz': 'application/gzip',
+        };
+
+        const inlineMime = inlineMimeMap[ext];
+        const mime = inlineMime || downloadMimeMap[ext] || 'application/octet-stream';
+        const dispType = !forceDownload && inlineMime ? 'inline' : 'attachment';
+        const dispHeader = `${dispType}; filename*=UTF-8''${encodeURIComponent(path.basename(real))}`;
+
+        const rangeHeader = req.headers.range;
+        if (rangeHeader && stat.size > 0) {
+          const m = String(rangeHeader).match(/^bytes=(\d*)-(\d*)$/);
+          if (m) {
+            const start = m[1] ? Number(m[1]) : 0;
+            const end = m[2] ? Math.min(Number(m[2]), stat.size - 1) : stat.size - 1;
+            if (start <= end && start < stat.size) {
+              res.writeHead(206, {
+                'Content-Type': mime,
+                'Content-Range': `bytes ${start}-${end}/${stat.size}`,
+                'Accept-Ranges': 'bytes',
+                'Content-Length': end - start + 1,
+                'Content-Disposition': dispHeader,
+                'Cache-Control': 'no-store',
+              });
+              fs.createReadStream(real, { start, end }).pipe(res);
+              return;
+            }
+          }
+        }
+
+        res.writeHead(200, {
+          'Content-Type': mime,
+          'Accept-Ranges': 'bytes',
+          'Content-Length': stat.size,
+          'Content-Disposition': dispHeader,
+          'Cache-Control': 'no-store',
+        });
+        fs.createReadStream(real).pipe(res);
+        return;
+      } catch (err) {
+        return sendJson(res, err.status || 400, { error: err.message });
+      }
+    }
+
+    if (req.method === 'GET' && pathname === '/api/dirs') {
+      try {
+        const requested = url.searchParams.get('path') || '';
+        const showHidden = url.searchParams.get('hidden') === '1';
+        const current = resolveSafeDir(requested);
+        const parentCandidate = path.dirname(current);
+        const parent = isWithinHome(parentCandidate) && parentCandidate !== current
+          ? parentCandidate
+          : null;
+
+        const entries = fs.readdirSync(current, { withFileTypes: true });
+        const dirs = entries
+          .filter((e) => e.isDirectory() && (showHidden || !e.name.startsWith('.')))
+          .map((e) => ({ name: e.name, path: path.join(current, e.name) }))
+          .sort((a, b) => a.name.localeCompare(b.name));
+
+        return sendJson(res, 200, { path: current, parent, dirs });
+      } catch (err) {
+        return sendJson(res, err.status || 400, { error: err.message });
+      }
+    }
+
+    if (req.method === 'GET' && pathname === '/api/sessions') {
+      return sendJson(res, 200, {
+        sessions: Array.from(sessions.values()).map(serializeSession),
+      });
+    }
+
+    if (req.method === 'POST' && pathname === '/api/sessions') {
+      let body;
+      try {
+        body = await readJsonBody(req);
+        const session = createPtySession(body);
+        return sendJson(res, 201, { session: serializeSession(session) });
+      } catch (err) {
+        return sendJson(res, err.status || 400, { error: err.message });
+      }
+    }
+
+    const deleteMatch = pathname.match(/^\/api\/sessions\/([a-f0-9]+)$/);
+    if (req.method === 'DELETE' && deleteMatch) {
+      const session = sessions.get(deleteMatch[1]);
+      if (!session) {
+        return sendJson(res, 404, { error: 'Session not found' });
+      }
+      killSession(session);
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (req.method === 'GET' && pathname === '/api/proxies') {
+      return sendJson(res, 200, { proxies });
+    }
+
+    if (req.method === 'POST' && pathname === '/api/proxies') {
+      let body;
+      try {
+        body = await readJsonBody(req);
+        const validated = validateProxyInput(body);
+        const proxy = {
+          id: crypto.randomBytes(6).toString('hex'),
+          ...validated,
+          createdAt: new Date().toISOString(),
+        };
+        proxies.push(proxy);
+        saveProxies();
+        return sendJson(res, 201, { proxy });
+      } catch (err) {
+        return sendJson(res, err.status || 400, { error: err.message });
+      }
+    }
+
+    const deleteProxyMatch = pathname.match(/^\/api\/proxies\/([a-f0-9]+)$/);
+    if (req.method === 'DELETE' && deleteProxyMatch) {
+      const idx = proxies.findIndex((p) => p.id === deleteProxyMatch[1]);
+      if (idx === -1) {
+        return sendJson(res, 404, { error: 'Proxy rule not found' });
+      }
+      proxies.splice(idx, 1);
+      saveProxies();
+      return sendJson(res, 200, { ok: true });
+    }
+
+    return sendJson(res, 404, { error: 'Not found' });
+  }
+
+  // Dynamic HTTP reverse proxy
+  const proxyRule = matchProxy(pathname);
+  if (proxyRule) {
+    if (!isAuthenticated(req)) {
+      const accept = req.headers.accept || '';
+      if (req.method === 'GET' && accept.includes('text/html')) {
+        res.writeHead(302, {
+          Location: `/?next=${encodeURIComponent(req.url || pathname)}`,
+        });
+        res.end();
+        return;
+      }
+      return sendJson(res, 401, { error: 'Unauthorized' });
+    }
+
+    if (pathname === proxyRule.subpath && req.method === 'GET') {
+      res.writeHead(307, { Location: `${proxyRule.subpath}/${url.search}` });
+      res.end();
+      return;
+    }
+
+    const upstreamPath = getUpstreamPath(proxyRule, pathname, url.search);
+    const headers = { ...req.headers };
+    headers.host = `127.0.0.1:${proxyRule.port}`;
+    headers['x-forwarded-for'] = getClientIp(req);
+    headers['x-forwarded-proto'] = req.headers['x-forwarded-proto'] || 'http';
+    headers['x-forwarded-host'] = req.headers.host || `127.0.0.1:${PORT}`;
+    headers['x-forwarded-prefix'] = proxyRule.subpath;
+
+    const proxyReq = http.request(
+      {
+        hostname: '127.0.0.1',
+        port: proxyRule.port,
+        path: upstreamPath,
+        method: req.method,
+        headers,
+      },
+      (proxyRes) => {
+        const resHeaders = { ...proxyRes.headers };
+        if (
+          proxyRule.stripPrefix &&
+          typeof resHeaders.location === 'string' &&
+          resHeaders.location.startsWith('/') &&
+          !resHeaders.location.startsWith('//') &&
+          !resHeaders.location.startsWith(proxyRule.subpath + '/')
+        ) {
+          resHeaders.location = proxyRule.subpath + resHeaders.location;
+        }
+        res.writeHead(proxyRes.statusCode || 502, resHeaders);
+        proxyRes.pipe(res);
+      }
+    );
+
+    proxyReq.on('error', (err) => {
+      if (!res.headersSent) {
+        res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });
+      }
+      res.end(`Bad Gateway: 127.0.0.1:${proxyRule.port} (${err.message})`);
+    });
+
+    req.pipe(proxyReq);
+    return;
+  }
+
+  res.writeHead(404);
+  res.end('Not found');
+});
+
+const wss = new WebSocketServer({ noServer: true });
+
+server.on('upgrade', (req, socket, head) => {
+  const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+
+  if (url.pathname === '/ws') {
+    if (!isAuthenticated(req)) {
+      socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+
+    const sessionId = url.searchParams.get('sessionId');
+    const session = sessionId ? sessions.get(sessionId) : null;
+    if (!session) {
+      socket.write('HTTP/1.1 404 Not Found\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      wss.emit('connection', ws, req, session);
+    });
+    return;
+  }
+
+  const proxyRule = matchProxy(url.pathname);
+  if (!proxyRule) {
+    socket.write('HTTP/1.1 404 Not Found\r\n\r\n');
+    socket.destroy();
+    return;
+  }
+
+  if (!isAuthenticated(req)) {
+    socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+    socket.destroy();
+    return;
+  }
+
+  const upstreamPath = getUpstreamPath(proxyRule, url.pathname, url.search);
+  const upstream = net.connect(proxyRule.port, '127.0.0.1', () => {
+    const lines = [`${req.method} ${upstreamPath} HTTP/${req.httpVersion}`];
+    for (let i = 0; i < req.rawHeaders.length; i += 2) {
+      const k = req.rawHeaders[i];
+      const v = req.rawHeaders[i + 1];
+      if (k.toLowerCase() === 'host') {
+        lines.push(`Host: 127.0.0.1:${proxyRule.port}`);
+      } else {
+        lines.push(`${k}: ${v}`);
+      }
+    }
+    lines.push(`X-Forwarded-For: ${getClientIp(req)}`);
+    lines.push(`X-Forwarded-Proto: ${req.headers['x-forwarded-proto'] || 'http'}`);
+    lines.push(`X-Forwarded-Host: ${req.headers.host || `127.0.0.1:${PORT}`}`);
+    lines.push(`X-Forwarded-Prefix: ${proxyRule.subpath}`);
+    lines.push('', '');
+    upstream.write(lines.join('\r\n'));
+    if (head && head.length > 0) {
+      upstream.write(head);
+    }
+    socket.pipe(upstream);
+    upstream.pipe(socket);
+  });
+
+  upstream.on('error', () => {
+    try {
+      socket.write('HTTP/1.1 502 Bad Gateway\r\n\r\n');
+    } catch {}
+    socket.destroy();
+  });
+  socket.on('error', () => upstream.destroy());
+  socket.on('close', () => upstream.destroy());
+  upstream.on('close', () => socket.destroy());
+});
+
+wss.on('connection', (ws, _req, session) => {
+  session.clients.add(ws);
+
+  if (session.history.length > 0) {
+    ws.send(JSON.stringify({ type: 'replay', data: session.history.join('') }));
+  }
+  ws.send(
+    JSON.stringify({
+      type: 'status',
+      status: session.status,
+      exitCode: session.exitCode,
+    })
+  );
+
+  ws.on('message', (raw) => {
+    let msg;
+    try {
+      msg = JSON.parse(raw.toString('utf8'));
+    } catch {
+      return;
+    }
+
+    if (msg.type === 'input' && typeof msg.data === 'string') {
+      if (session.status === 'running' && session.proc.stdin.writable) {
+        session.proc.stdin.write(msg.data);
+      }
+    } else if (msg.type === 'resize') {
+      const cols = Math.max(20, Math.min(Number(msg.cols) || 120, 400));
+      const rows = Math.max(10, Math.min(Number(msg.rows) || 36, 200));
+      if (cols === session.cols && rows === session.rows) {
+        return;
+      }
+      session.cols = cols;
+      session.rows = rows;
+      const ctrlStream = session.proc.stdio[3];
+      if (session.status === 'running' && ctrlStream && ctrlStream.writable) {
+        ctrlStream.write(`RESIZE ${cols} ${rows}\n`);
+      }
+    }
+  });
+
+  ws.on('close', () => {
+    session.clients.delete(ws);
+  });
+});
+
+function shutdown() {
+  for (const session of sessions.values()) {
+    killSession(session);
+  }
+  server.close(() => process.exit(0));
+  server.closeAllConnections?.();
+  setTimeout(() => process.exit(0), 2500);
+}
+
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
+
+server.listen(PORT, HOST, () => {
+  console.log(`[server] Listening on http://${HOST}:${PORT}`);
+});
