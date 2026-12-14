@@ -220,7 +220,7 @@ function flushHangul(ctx) {
 }
 
 const FILE_PATH_REGEX =
-  /(?:file:\/\/\/[^\s)"'<>]+|\/(?:Users|home)\/[^\s)"'<>]+|~\/[^\s)"'<>]+|(?<![:/\w.-])(?:\.?\.\/)?[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9._-]+)+(?::\d+(?::\d+)?)?|(?<![:/\w.-])[a-zA-Z0-9_-]+\.[a-zA-Z]{1,8}(?::\d+(?::\d+)?)?)/g;
+  /(?:file:\/\/\/[^\s)"'<>]+|(?<![:/\w.-])\/[a-zA-Z0-9._-]+(?:\/[^\s)"'<>]+)+|~\/[^\s)"'<>]+|(?<![:/\w.-])(?:\.?\.\/)?[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9._-]+)+(?::\d+(?::\d+)?)?|(?<![:/\w.-])[a-zA-Z0-9_-]+\.[a-zA-Z]{1,8}(?::\d+(?::\d+)?)?)/g;
 
 function isHardPathContinuation(prevLine, nextLine) {
   if (!prevLine || !nextLine) return false;
@@ -229,7 +229,7 @@ function isHardPathContinuation(prevLine, nextLine) {
   const nextRaw = nextLine.translateToString(true);
   const nextTrimmed = nextRaw.replace(/^[\s│]+/, '');
   if (!prevTrimmed || !nextTrimmed) return false;
-  if (!/(?:file:\/\/\/|\/(?:Users|home)\/|~\/|[a-zA-Z0-9_-]+\/)[a-zA-Z0-9._/@:-]*$/.test(prevTrimmed)) {
+  if (!/(?:file:\/\/\/|(?<![:/\w.-])\/[a-zA-Z0-9._-]+\/|~\/|[a-zA-Z0-9_-]+\/)[a-zA-Z0-9._/@:-]*$/.test(prevTrimmed)) {
     return false;
   }
   return /^[a-zA-Z0-9._/@:-]+/.test(nextTrimmed);
