@@ -6,8 +6,6 @@
   "scripts": {
     "start": "node server.mjs",
     "tunnel": "./start.sh",
-    "reload": "./reload.sh",
-    "restart": "./restart.sh",
     "stop": "./stop.sh"
   },
   "dependencies": {
