@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
@@ -739,6 +739,68 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+function getProcessCwd(pid) {
+  if (!pid) return null;
+  try {
+    if (process.platform === 'linux') {
+      return fs.readlinkSync(`/proc/${pid}/cwd`);
+    }
+    if (process.platform === 'darwin') {
+      const out = execFileSync('lsof', ['-a', '-p', String(pid), '-d', 'cwd', '-Fn'], {
+        encoding: 'utf8',
+        timeout: 500,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      });
+      for (const line of out.split(/\r?\n/)) {
+        if (line.startsWith('n') && line.length > 1) {
+          return line.slice(1);
+        }
+      }
+    }
+  } catch {}
+  return null;
+}
+
+function getChildPids(pid) {
+  if (!pid) return [];
+  try {
+    const out = execFileSync('pgrep', ['-P', String(pid)], {
+      encoding: 'utf8',
+      timeout: 500,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    return out
+      .trim()
+      .split(/\s+/)
+      .map((s) => Number(s))
+      .filter((n) => Number.isInteger(n) && n > 0);
+  } catch {
+    return [];
+  }
+}
+
+function getSessionCandidateCwds(session) {
+  const candidates = [];
+  const pushUnique = (dir) => {
+    if (dir && !candidates.includes(dir)) candidates.push(dir);
+  };
+
+  if (session && session.status === 'running' && session.proc?.pid) {
+    const bridgeChildren = getChildPids(session.proc.pid);
+    const shellPid = bridgeChildren[0];
+    if (shellPid) {
+      for (const subPid of getChildPids(shellPid)) {
+        pushUnique(getProcessCwd(subPid));
+      }
+      pushUnique(getProcessCwd(shellPid));
+    }
+  }
+
+  pushUnique(session?.cwd);
+  pushUnique(process.cwd());
+  return candidates;
+}
+
     if (req.method === 'GET' && pathname === '/api/file') {
       try {
         let rawPath = url.searchParams.get('path') || '';
@@ -752,11 +814,22 @@ const server = http.createServer(async (req, res) => {
           return sendJson(res, 400, { error: 'Missing path' });
         }
 
-        const baseCwd = (sessionId && sessions.get(sessionId)?.cwd) || process.cwd();
+        const session = sessionId ? sessions.get(sessionId) : null;
         const expanded = rawPath.startsWith('~') ? path.join(HOME_DIR, rawPath.slice(1)) : rawPath;
-        const resolved = path.isAbsolute(expanded)
-          ? path.resolve(expanded)
-          : path.resolve(baseCwd, expanded);
+        let resolved;
+        if (path.isAbsolute(expanded)) {
+          resolved = path.resolve(expanded);
+        } else {
+          const candidateBases = getSessionCandidateCwds(session);
+          resolved = path.resolve(candidateBases[0], expanded);
+          for (const base of candidateBases) {
+            const candidate = path.resolve(base, expanded);
+            if (fs.existsSync(candidate)) {
+              resolved = candidate;
+              break;
+            }
+          }
+        }
 
         if (!fs.existsSync(resolved)) {
           return sendJson(res, 404, { error: 'File not found' });
