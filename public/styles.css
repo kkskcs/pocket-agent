@@ -1295,3 +1295,14 @@ body.proxies-body {
   opacity: 1;
   animation: tab-dot-pulse 1.1s ease-in-out infinite;
 }
+
+#toggle-bar-btn.active,
+#toggle-shortcuts-btn.active {
+  background: var(--surface-2);
+  color: var(--accent);
+}
+
+.app-view.shortcuts-hidden .helper-bar {
+  bottom: 0;
+  padding-bottom: calc(6px + env(safe-area-inset-bottom));
+}

@@ -14,6 +14,7 @@ const emptyState = document.getElementById('empty-state');
 const connBadge = document.getElementById('conn-badge');
 const reconnectBtn = document.getElementById('reconnect-btn');
 const toggleBarBtn = document.getElementById('toggle-bar-btn');
+const toggleShortcutsBtn = document.getElementById('toggle-shortcuts-btn');
 const topbarMenuBtn = document.getElementById('topbar-menu-btn');
 const topbarMenu = document.getElementById('topbar-menu');
 const logoutBtn = document.getElementById('logout-btn');
@@ -1463,7 +1464,30 @@ selectTextBtn?.addEventListener('click', openTerminalTextViewer);
 
 toggleBarBtn.addEventListener('click', () => {
   helperBar.classList.toggle('hidden');
-  appView.classList.toggle('helper-open', !helperBar.classList.contains('hidden'));
+  const isOpen = !helperBar.classList.contains('hidden');
+  appView.classList.toggle('helper-open', isOpen);
+  toggleBarBtn.classList.toggle('active', isOpen);
+});
+
+let shortcutsVisible = localStorage.getItem('pa_shortcuts_visible') !== '0';
+function applyShortcutsVisibility(visible) {
+  const bar = document.getElementById('shortcut-bar');
+  if (!bar) return;
+  bar.classList.toggle('hidden', !visible);
+  appView.classList.toggle('shortcuts-hidden', !visible);
+  toggleShortcutsBtn?.classList.toggle('active', visible);
+  toggleShortcutsBtn?.setAttribute('aria-pressed', String(visible));
+  const ctx = getActiveCtx();
+  if (ctx) fitAndResize(ctx);
+}
+applyShortcutsVisibility(shortcutsVisible);
+
+toggleShortcutsBtn?.addEventListener('click', () => {
+  shortcutsVisible = !shortcutsVisible;
+  try {
+    localStorage.setItem('pa_shortcuts_visible', shortcutsVisible ? '1' : '0');
+  } catch {}
+  applyShortcutsVisibility(shortcutsVisible);
 });
 
 topbarMenuBtn?.addEventListener('click', () => {
