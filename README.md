@@ -27,7 +27,7 @@ cd pocket-agent
 > **From next time on, just run `./start.sh`.**
 > *(Don't have `git`? Click **Code → Download ZIP** on GitHub, unzip it, open Terminal in that folder, and run `./setup.sh` then `./start.sh`.)*
 
-1. **`./setup.sh`**: Checks `python3`, `node`, and `cloudflared` (offering an isolated local install inside `./.bin/` with no `sudo`), installs `npm` packages, and creates `config.env` (just press Enter to accept random password & defaults, or pick a notification channel).
+1. **`./setup.sh`**: Checks `python3`, `node`, and `cloudflared` (offering an isolated local install inside `./.bin/` with no `sudo`), installs `npm` packages, and creates `config/pocket.config` (just press Enter to accept random password & defaults, or pick a notification channel).
 2. **`./start.sh`**: Launches the server + encrypted Cloudflare HTTPS tunnel and **prints a QR code + password right in your terminal**.
 3. Point your phone camera at the QR code and log in.
 
@@ -68,9 +68,9 @@ You don't need to touch any config to use Pocket Agent. When you want to customi
 ./setup.sh
 ```
 
-or edit **`config.env`** directly in Finder / any text editor (see [`config.env.example`](./config.env.example)).
+or edit **`config/pocket.config`** directly in Finder / any text editor (see [`config/pocket.config.example`](./config/pocket.config.example)).
 
-### `config.env` Options
+### `config/pocket.config` Options
 
 | Variable | Default | Description |
 | --- | --- | --- |
@@ -83,18 +83,18 @@ or edit **`config.env`** directly in Finder / any text editor (see [`config.env.
 
 ### Reinstalling, Moving, or Backing Up
 
-Pocket Agent stores all of your local settings in just **two plain files** in the project root (both git-ignored so they are never committed by accident):
+Pocket Agent stores all of your local settings inside the **`config/`** directory (both files are git-ignored so they are never committed by accident):
 
-- **`config.env`** *(required)*: Holds your `PORT`, `POCKET_AGENT_PASSWORD`, `POCKET_AGENT_SESSION_SECRET` (keeps existing browser logins valid), `DEFAULT_CWD`, `UPLOAD_DIR`, and notification webhooks/tokens.
-- **`proxies.json`** *(optional)*: Holds your saved Reverse Proxy routes if you added any in `/proxies`.
+- **`config/pocket.config`** *(required)*: Holds your `PORT`, `POCKET_AGENT_PASSWORD`, `POCKET_AGENT_SESSION_SECRET` (keeps existing browser logins valid), `DEFAULT_CWD`, `UPLOAD_DIR`, and notification webhooks/tokens.
+- **`config/proxies.json`** *(optional)*: Holds your saved Reverse Proxy routes if you added any in `/proxies`.
 
 To **move to another folder/machine or reinstall cleanly**:
-1. Copy `config.env` (and `proxies.json`, if used) into the new `pocket-agent` folder.
-2. Run `./setup.sh` (keep your existing `config.env` when prompted) → `./start.sh`. Everything continues right where you left off.
+1. Copy `config/pocket.config` (and `config/proxies.json`, if used) into the new `pocket-agent/config/` folder.
+2. Run `./setup.sh` (keep your existing `config/pocket.config` when prompted) → `./start.sh`. Everything continues right where you left off.
 
 ### Automatic URL Notifications (Slack / Discord / Telegram / ntfy / iMessage)
 
-Running `./start.sh --daemon` headless? Configure any channel via `./setup.sh` or `config.env` to receive the new HTTPS URL automatically on startup:
+Running `./start.sh --daemon` headless? Configure any channel via `./setup.sh` or `config/pocket.config` to receive the new HTTPS URL automatically on startup:
 
 - **Slack**: `SLACK_WEBHOOK_URL=https://hooks.slack.com/services/...` (or `SLACK_BOT_TOKEN` + `SLACK_CHANNEL`)
 - **Discord**: `DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...`

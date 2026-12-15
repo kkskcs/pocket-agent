@@ -25,7 +25,7 @@ for arg in "$@"; do
 done
 
 CLI_PORT="${PORT:-}"
-ENV_FILE="config.env"
+ENV_FILE="config/pocket.config"
 if [[ -f "$ENV_FILE" ]]; then
   set -a
   # shellcheck disable=SC1090

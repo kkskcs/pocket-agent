@@ -34,7 +34,7 @@ function loadEnvFile(filePath) {
   }
 }
 
-loadEnvFile(path.join(__dirname, 'config.env'));
+loadEnvFile(path.join(__dirname, 'config', 'pocket.config'));
 
 const RAW_UPLOAD_DIR = process.env.UPLOAD_DIR || '/tmp/pocket-agent-uploads';
 const UPLOAD_BASE_DIR = path.resolve(
@@ -288,7 +288,7 @@ function resolveSafeDir(requestedPath) {
 }
 
 // Proxy store
-const PROXIES_FILE = process.env.PROXIES_FILE || path.join(__dirname, 'proxies.json');
+const PROXIES_FILE = process.env.PROXIES_FILE || path.join(__dirname, 'config', 'proxies.json');
 const RESERVED_PREFIXES = [
   '/api',
   '/ws',
@@ -322,6 +322,7 @@ function loadProxies() {
 }
 
 function saveProxies() {
+  fs.mkdirSync(path.dirname(PROXIES_FILE), { recursive: true });
   fs.writeFileSync(PROXIES_FILE, JSON.stringify(proxies, null, 2), 'utf8');
 }
 

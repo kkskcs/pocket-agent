@@ -20,7 +20,7 @@ else
   NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
   [[ "${NODE_MAJOR:-0}" -lt 18 ]] && NEED_SETUP=true
 fi
-[[ ! -d "node_modules" || ! -f "config.env" ]] && NEED_SETUP=true
+[[ ! -d "node_modules" || ! -f "config/pocket.config" ]] && NEED_SETUP=true
 
 if [[ "$NEED_SETUP" == "true" ]]; then
   echo "Error: Initial setup is not complete. Please run ./setup.sh first." >&2
@@ -28,7 +28,7 @@ if [[ "$NEED_SETUP" == "true" ]]; then
 fi
 
 CLI_PORT="${PORT:-}"
-ENV_FILE="config.env"
+ENV_FILE="config/pocket.config"
 
 set -a
 # shellcheck disable=SC1090

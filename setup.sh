@@ -135,8 +135,8 @@ else
   echo "  [OK] node_modules: ready"
 fi
 
-# 4. Configure config.env
-ENV_FILE="config.env"
+# 4. Configure config/pocket.config
+ENV_FILE="config/pocket.config"
 WRITE_CONFIG=true
 
 if [[ -f "$ENV_FILE" ]]; then
@@ -144,7 +144,7 @@ if [[ -f "$ENV_FILE" ]]; then
     WRITE_CONFIG=false
   else
     echo ""
-    read -r -p "config.env already exists. Reconfigure it now? [y/N] " RECONF
+    read -r -p "${ENV_FILE} already exists. Reconfigure it now? [y/N] " RECONF
     if [[ ! "$RECONF" =~ ^[Yy]$ ]]; then
       WRITE_CONFIG=false
     fi
@@ -224,6 +224,7 @@ if [[ "$WRITE_CONFIG" == "true" ]]; then
     fi
   fi
 
+  mkdir -p "$(dirname "$ENV_FILE")"
   {
     echo "PORT=${CFG_PORT}"
     echo "POCKET_AGENT_PASSWORD=${CFG_PASS}"

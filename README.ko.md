@@ -27,7 +27,7 @@ cd pocket-agent
 > **다음번부터는 `./start.sh`만 실행하면 됩니다.**
 > *(`git`이 없다면 GitHub 우측 상단 **Code → Download ZIP**으로 받아 압축 해제 후, 해당 폴더에서 `./setup.sh` → `./start.sh`를 실행하세요.)*
 
-1. **`./setup.sh`**: `python3`, `node`, `cloudflared` 확인(미설치 시 `sudo` 없이 `./.bin/` 폴더 내 격리 설치 지원), `npm install`, `config.env` 생성을 처리합니다. 그냥 Enter만 누르면 랜덤 비밀번호 등 기본값으로 바로 세팅됩니다.
+1. **`./setup.sh`**: `python3`, `node`, `cloudflared` 확인(미설치 시 `sudo` 없이 `./.bin/` 폴더 내 격리 설치 지원), `npm install`, `config/pocket.config` 생성을 처리합니다. 그냥 Enter만 누르면 랜덤 비밀번호 등 기본값으로 바로 세팅됩니다.
 2. **`./start.sh`**: 서버와 Cloudflare 암호화 HTTPS 터널을 띄우고 **콘솔에 QR 코드와 비밀번호를 출력**합니다.
 3. 폰 카메라로 QR 코드를 찍고 로그인하면 바로 연결됩니다.
 
@@ -62,13 +62,13 @@ cd pocket-agent
 
 ## 선택 설정 (필요할 때만)
 
-별도 설정 없이 바로 쓸 수 있으며, 비밀번호·포트·알림을 바꾸고 싶을 때만 아래 대화형 마법사를 실행하거나 **`config.env`** 파일을 텍스트 편집기로 열면 됩니다(숨김 파일이 아니라 Finder에서 바로 보입니다).
+별도 설정 없이 바로 쓸 수 있으며, 비밀번호·포트·알림을 바꾸고 싶을 때만 아래 대화형 마법사를 실행하거나 **`config/pocket.config`** 파일을 텍스트 편집기로 열면 됩니다(숨김 파일이 아니라 Finder에서 바로 보입니다).
 
 ```bash
 ./setup.sh
 ```
 
-### `config.env` 주요 항목
+### `config/pocket.config` 주요 항목
 
 | 변수 | 기본값 | 설명 |
 | --- | --- | --- |
@@ -79,20 +79,20 @@ cd pocket-agent
 | `UPLOAD_DIR` | `/tmp/pocket-agent-uploads` | 업로드된 사진/파일 저장 경로 |
 | `NOTIFY_SEND_PASSWORD` | `0` | `1`로 변경 시 알림 메시지에 비밀번호도 함께 전송 |
 
-### 백업 · 폴더 이전 · 재설치 (`config.env`의 역할)
+### 백업 · 폴더 이전 · 재설치 (`config/` 폴더)
 
-Pocket Agent의 모든 사용자 상태는 프로젝트 루트의 **파일 2개**에만 저장됩니다(둘 다 `.gitignore` 처리되어 실수로 커밋되지 않습니다).
+Pocket Agent의 모든 사용자 상태는 프로젝트 루트의 **`config/`** 폴더 안 파일 2개에만 저장됩니다(둘 다 `.gitignore` 처리되어 실수로 커밋되지 않습니다).
 
-- **`config.env`** *(핵심 설정 파일)*: 포트, 로그인 비밀번호, 세션 서명키(유지 시 기존 로그인 세션 그대로 유지), 기본 폴더, 업로드 경로, 메신저 알림 웹훅/토큰을 모두 담고 있습니다.
-- **`proxies.json`** *(선택)*: `/proxies` 메뉴에서 등록해 둔 로컬 리버스 프록시 규칙 목록입니다.
+- **`config/pocket.config`** *(핵심 설정 파일)*: 포트, 로그인 비밀번호, 세션 서명키(유지 시 기존 로그인 세션 그대로 유지), 기본 폴더, 업로드 경로, 메신저 알림 웹훅/토큰을 모두 담고 있습니다.
+- **`config/proxies.json`** *(선택)*: `/proxies` 메뉴에서 등록해 둔 로컬 리버스 프록시 규칙 목록입니다.
 
 **다른 폴더나 새 PC로 옮기거나 새로 클론 받아 재설치할 때:**
-1. 새 `pocket-agent` 폴더에 기존 **`config.env`**(프록시를 썼다면 **`proxies.json`**도 함께)만 복사해 넣습니다.
-2. `./setup.sh` 실행(`config.env` 재설정 질문에서 Enter로 기존 파일 유지) → `./start.sh`만 실행하면 이전 환경 그대로 이어집니다.
+1. 새 `pocket-agent/config/` 폴더에 기존 **`config/pocket.config`**(프록시를 썼다면 **`config/proxies.json`**도 함께)만 복사해 넣습니다.
+2. `./setup.sh` 실행(`config/pocket.config` 재설정 질문에서 Enter로 기존 파일 유지) → `./start.sh`만 실행하면 이전 환경 그대로 이어집니다.
 
 ### 시작 시 접속 URL 자동 알림 (Slack / Discord / Telegram / ntfy / iMessage)
 
-`./start.sh --daemon`으로 모니터 없이 띄울 때 유용합니다. `./setup.sh`에서 선택하거나 `config.env`에 원하는 채널만 적어두면 시작할 때마다 새 URL을 보내줍니다.
+`./start.sh --daemon`으로 모니터 없이 띄울 때 유용합니다. `./setup.sh`에서 선택하거나 `config/pocket.config`에 원하는 채널만 적어두면 시작할 때마다 새 URL을 보내줍니다.
 
 - **Slack**: `SLACK_WEBHOOK_URL=https://hooks.slack.com/services/...` (또는 `SLACK_BOT_TOKEN` + `SLACK_CHANNEL`)
 - **Discord**: `DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...`

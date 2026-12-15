@@ -1,8 +1,10 @@
 node_modules/
 .env
 config.env
-*.log
 proxies.json
+config/pocket.config
+config/proxies.json
+*.log
 .run/
 .bin/
 __pycache__/

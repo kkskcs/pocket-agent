@@ -1,4 +1,4 @@
-# Pocket Agent Configuration (rename or copy to config.env)
+# Pocket Agent Configuration (rename or copy to config/pocket.config)
 PORT=3789
 POCKET_AGENT_PASSWORD=change-me
 POCKET_AGENT_SESSION_SECRET=change-me-random-hex
