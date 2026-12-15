@@ -13,7 +13,7 @@
   <title>Pocket Agent</title>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap" />
   <link rel="stylesheet" href="/vendor/xterm/xterm.css" />
-  <link rel="stylesheet" href="/styles.css?v=52" />
+  <link rel="stylesheet" href="/styles.css?v=60" />
 </head>
 <body>
   <main id="login-view" class="login-view hidden">
@@ -118,6 +118,7 @@
     <nav id="shortcut-bar" class="shortcut-bar" aria-label="터미널 숏컷">
       <div class="quick-keys">
         <button type="button" class="key-btn" data-seq="\x1b">Esc</button>
+        <button id="tab-btn" type="button" class="key-btn" data-seq="\t" title="Tab (Autocomplete)">Tab</button>
         <button id="clear-screen-btn" type="button" class="key-btn" title="Clear line (Ctrl+U)">Clear</button>
         <button type="button" class="key-btn" data-seq="\x17" title="Delete word (Ctrl+W)" aria-label="Delete word">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -269,6 +270,6 @@
   <script src="/vendor/xterm/addon-webgl.js"></script>
   <script src="/vendor/xterm/addon-image.js"></script>
   <script src="/i18n.js?v=1"></script>
-  <script src="/app.js?v=69"></script>
+  <script src="/app.js?v=77"></script>
 </body>
 </html>

@@ -459,6 +459,10 @@ input:focus {
   flex-shrink: 0;
 }
 
+#tab-btn {
+  margin-left: 10px;
+}
+
 #clear-screen-btn {
   margin-left: 24px;
 }
@@ -637,8 +641,14 @@ input:focus {
   .quick-keys {
     gap: 4px;
   }
+  #tab-btn {
+    margin-left: 8px;
+  }
   #clear-screen-btn {
-    margin-left: 22px;
+    margin-left: 12px;
+  }
+  #paste-btn {
+    margin-left: 12px;
   }
   #pgup-btn {
     margin-left: 4px;
