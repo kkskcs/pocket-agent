@@ -39,7 +39,7 @@ cd pocket-agent
 | --- | --- |
 | `./setup.sh` | **최초 1회 설치/초기 설정** (이후 포트·비밀번호·메신저 알림을 바꿀 때도 재실행) |
 | `./start.sh` | 포그라운드 실행 및 QR 코드 출력 (`Ctrl+C`로 종료) |
-| `./start.sh --daemon` | 백그라운드(데몬)로 실행 |
+| `./start-daemon.sh` | 백그라운드(데몬)로 실행 (`./start.sh --daemon`과 동일) |
 | `./stop.sh` | 백그라운드 서버 및 터널 종료 |
 | `./status.sh` | 서버·터널 실행 상태 및 현재 접속 URL 확인 (`--qr`로 QR 코드 재출력) |
 
@@ -92,7 +92,7 @@ Pocket Agent의 모든 사용자 상태는 프로젝트 루트의 **`config/`** 
 
 ### 시작 시 접속 URL 자동 알림 (Slack / Discord / Telegram / ntfy / iMessage)
 
-`./start.sh --daemon`으로 모니터 없이 띄울 때 유용합니다. `./setup.sh`에서 선택하거나 `config/pocket.config`에 원하는 채널만 적어두면 시작할 때마다 새 URL을 보내줍니다.
+`./start-daemon.sh`으로 모니터 없이 띄울 때 유용합니다. `./setup.sh`에서 선택하거나 `config/pocket.config`에 원하는 채널만 적어두면 시작할 때마다 새 URL을 보내줍니다.
 
 - **Slack**: `SLACK_WEBHOOK_URL=https://hooks.slack.com/services/...` (또는 `SLACK_BOT_TOKEN` + `SLACK_CHANNEL`)
 - **Discord**: `DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...`

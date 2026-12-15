@@ -243,4 +243,4 @@ if [[ "$WRITE_CONFIG" == "true" ]]; then
 fi
 
 echo ""
-echo "Setup ready! Start anytime with: ./start.sh  (or ./start.sh --daemon)"
+echo "Setup ready! Start anytime with: ./start.sh  (or ./start-daemon.sh)"

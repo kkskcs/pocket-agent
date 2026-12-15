@@ -39,7 +39,7 @@ cd pocket-agent
 | --- | --- |
 | `./setup.sh` | **First-time setup** (or re-run anytime to reconfigure port, password, or messenger alerts) |
 | `./start.sh` | Start server + tunnel in foreground and show QR code (`Ctrl+C` to stop) |
-| `./start.sh --daemon` | Start server + tunnel in background |
+| `./start-daemon.sh` | Start server + tunnel in background (same as `./start.sh --daemon`) |
 | `./stop.sh` | Stop background server and tunnel |
 | `./status.sh` | Check server/tunnel status and current URL (add `--qr` to reprint QR code) |
 
@@ -94,7 +94,7 @@ To **move to another folder/machine or reinstall cleanly**:
 
 ### Automatic URL Notifications (Slack / Discord / Telegram / ntfy / iMessage)
 
-Running `./start.sh --daemon` headless? Configure any channel via `./setup.sh` or `config/pocket.config` to receive the new HTTPS URL automatically on startup:
+Running `./start-daemon.sh` headless? Configure any channel via `./setup.sh` or `config/pocket.config` to receive the new HTTPS URL automatically on startup:
 
 - **Slack**: `SLACK_WEBHOOK_URL=https://hooks.slack.com/services/...` (or `SLACK_BOT_TOKEN` + `SLACK_CHANNEL`)
 - **Discord**: `DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...`
