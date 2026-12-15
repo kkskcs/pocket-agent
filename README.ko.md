@@ -7,6 +7,12 @@
 
 [English README](./README.md)
 
+<p align="center">
+  <img src="./docs/screenshots/mobile-terminal.png" width="320" alt="Pocket Agent 모바일 터미널 화면" />
+  &nbsp;&nbsp;
+  <img src="./docs/screenshots/mobile-preview.png" width="320" alt="Pocket Agent 인앱 파일 미리보기 화면" />
+</p>
+
 ---
 
 ## 30초 시작하기 (Zero-Config)
@@ -71,6 +77,17 @@ cd pocket-agent
 | `DEFAULT_CWD` | `$HOME` | 새 세션 시작 시 기본 작업 폴더 |
 | `UPLOAD_DIR` | `/tmp/pocket-agent-uploads` | 업로드된 사진/파일 저장 경로 |
 | `NOTIFY_SEND_PASSWORD` | `0` | `1`로 변경 시 알림 메시지에 비밀번호도 함께 전송 |
+
+### 백업 · 폴더 이전 · 재설치 (`config.env`의 역할)
+
+Pocket Agent의 모든 사용자 상태는 프로젝트 루트의 **파일 2개**에만 저장됩니다(둘 다 `.gitignore` 처리되어 실수로 커밋되지 않습니다).
+
+- **`config.env`** *(핵심 설정 파일)*: 포트, 로그인 비밀번호, 세션 서명키(유지 시 기존 로그인 세션 그대로 유지), 기본 폴더, 업로드 경로, 메신저 알림 웹훅/토큰을 모두 담고 있습니다.
+- **`proxies.json`** *(선택)*: `/proxies` 메뉴에서 등록해 둔 로컬 리버스 프록시 규칙 목록입니다.
+
+**다른 폴더나 새 PC로 옮기거나 새로 클론 받아 재설치할 때:**
+1. 새 `pocket-agent` 폴더에 기존 **`config.env`**(프록시를 썼다면 **`proxies.json`**도 함께)만 복사해 넣습니다.
+2. `./setup.sh` 실행(`config.env` 재설정 질문에서 Enter로 기존 파일 유지) → `./start.sh`만 실행하면 이전 환경 그대로 이어집니다.
 
 ### 시작 시 접속 URL 자동 알림 (Slack / Discord / Telegram / ntfy / iMessage)
 

@@ -7,6 +7,12 @@ Control your home PC terminal, local AI coding agents (Claude Code, Codex, Antig
 
 [한국어 문서 (Korean)](./README.ko.md)
 
+<p align="center">
+  <img src="./docs/screenshots/mobile-terminal.png" width="320" alt="Pocket Agent Mobile Terminal" />
+  &nbsp;&nbsp;
+  <img src="./docs/screenshots/mobile-preview.png" width="320" alt="Pocket Agent In-App File Preview" />
+</p>
+
 ---
 
 ## 30-Second Start (Zero-Config)
@@ -73,6 +79,17 @@ or edit **`config.env`** directly in Finder / any text editor (see [`config.env.
 | `DEFAULT_CWD` | `$HOME` | Default starting folder for new terminal sessions |
 | `UPLOAD_DIR` | `/tmp/pocket-agent-uploads` | Folder where uploaded photos/files are saved |
 | `NOTIFY_SEND_PASSWORD` | `0` | Set `1` to also include the password in messenger alerts |
+
+### Reinstalling, Moving, or Backing Up
+
+Pocket Agent stores all of your local settings in just **two plain files** in the project root (both git-ignored so they are never committed by accident):
+
+- **`config.env`** *(required)*: Holds your `PORT`, `POCKET_AGENT_PASSWORD`, `POCKET_AGENT_SESSION_SECRET` (keeps existing browser logins valid), `DEFAULT_CWD`, `UPLOAD_DIR`, and notification webhooks/tokens.
+- **`proxies.json`** *(optional)*: Holds your saved Reverse Proxy routes if you added any in `/proxies`.
+
+To **move to another folder/machine or reinstall cleanly**:
+1. Copy `config.env` (and `proxies.json`, if used) into the new `pocket-agent` folder.
+2. Run `./setup.sh` (keep your existing `config.env` when prompted) → `./start.sh`. Everything continues right where you left off.
 
 ### Automatic URL Notifications (Slack / Discord / Telegram / ntfy / iMessage)
 
