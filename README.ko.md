@@ -1,6 +1,6 @@
 # Pocket Agent
 
-**집 PC에서 `./start.sh` 한 줄 실행하고, 화면에 뜬 QR 코드를 폰으로 찍으면 끝.**
+**30초 만에 세팅하고 화면에 뜬 QR 코드를 폰으로 찍으면 끝. 다음번부터는 `./start.sh`만 실행하면 됩니다.**
 
 공유기 포트포워딩 없음. 도메인 없음. VPN 없음. 회원가입 없음.
 밖에서 스마트폰·태블릿으로 집 PC 터미널, 로컬 AI 코딩 에이전트(Claude Code, Codex, Antigravity 등), 파일, 로컬 개발 서버를 바로 제어하세요.
@@ -14,26 +14,27 @@
 ```bash
 git clone https://github.com/kkskcs/pocket-agent.git
 cd pocket-agent
+./setup.sh
 ./start.sh
 ```
 
-> **`git`이 없으신가요?** GitHub 페이지 우측 상단 **Code → Download ZIP**을 눌러 압축을 풀고, 해당 폴더에서 터미널을 열어 `./start.sh`만 실행하면 됩니다.
+> **다음번부터는 `./start.sh`만 실행하면 됩니다.**
+> *(`git`이 없다면 GitHub 우측 상단 **Code → Download ZIP**으로 받아 압축 해제 후, 해당 폴더에서 `./setup.sh` → `./start.sh`를 실행하세요.)*
 
-첫 실행 시 자동으로 처리되는 것:
-1. PC에 `node`나 `cloudflared`가 없어도 전역 설치(`sudo`) 없이 **폴더 안(`./.bin/`)에 격리 설치**할 수 있게 안내합니다.
-2. 랜덤 비밀번호를 만들고 Cloudflare 암호화 HTTPS 터널을 열어 **콘솔에 QR 코드와 비밀번호를 바로 띄웁니다**.
+1. **`./setup.sh`**: `python3`, `node`, `cloudflared` 확인(미설치 시 `sudo` 없이 `./.bin/` 폴더 내 격리 설치 지원), `npm install`, `config.env` 생성을 처리합니다. 그냥 Enter만 누르면 랜덤 비밀번호 등 기본값으로 바로 세팅됩니다.
+2. **`./start.sh`**: 서버와 Cloudflare 암호화 HTTPS 터널을 띄우고 **콘솔에 QR 코드와 비밀번호를 출력**합니다.
 3. 폰 카메라로 QR 코드를 찍고 로그인하면 바로 연결됩니다.
 
 ---
 
-## 기본 명령어
+## 명령어
 
 | 명령어 | 설명 |
 | --- | --- |
-| `./start.sh` | 실행 및 QR 코드 출력 (`Ctrl+C`로 종료) |
+| `./setup.sh` | **최초 1회 설치/초기 설정** (이후 포트·비밀번호·메신저 알림을 바꿀 때도 재실행) |
+| `./start.sh` | 포그라운드 실행 및 QR 코드 출력 (`Ctrl+C`로 종료) |
 | `./start.sh --daemon` | 백그라운드(데몬)로 실행 |
 | `./stop.sh` | 백그라운드 서버 및 터널 종료 |
-| `./setup.sh` | *(선택)* 포트·비밀번호·메신저 알림을 대화형으로 설정/변경 |
 
 ---
 

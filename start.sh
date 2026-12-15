@@ -4,11 +4,9 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 DAEMON_MODE=false
-AUTO_INSTALL=false
 for arg in "$@"; do
   case "$arg" in
     --daemon) DAEMON_MODE=true ;;
-    --auto-install) AUTO_INSTALL=true ;;
   esac
 done
 
@@ -25,9 +23,8 @@ fi
 [[ ! -d "node_modules" || ! -f "config.env" ]] && NEED_SETUP=true
 
 if [[ "$NEED_SETUP" == "true" ]]; then
-  SETUP_ARGS=("--defaults")
-  [[ "$AUTO_INSTALL" == "true" ]] && SETUP_ARGS+=("--auto-install")
-  ./setup.sh "${SETUP_ARGS[@]}"
+  echo "Error: Initial setup is not complete. Please run ./setup.sh first." >&2
+  exit 1
 fi
 
 CLI_PORT="${PORT:-}"

@@ -1,6 +1,6 @@
 # Pocket Agent
 
-**Run `./start.sh` on your Mac or Linux PC. Scan the QR code on your phone. Done.**
+**Set up in 30 seconds. Scan the QR code on your phone. From next time on, just run `./start.sh`.**
 
 No router port-forwarding. No domain. No VPN. No account signup.
 Control your home PC terminal, local AI coding agents (Claude Code, Codex, Antigravity, etc.), files, and localhost dev servers directly from your phone or tablet.
@@ -14,26 +14,27 @@ Control your home PC terminal, local AI coding agents (Claude Code, Codex, Antig
 ```bash
 git clone https://github.com/kkskcs/pocket-agent.git
 cd pocket-agent
+./setup.sh
 ./start.sh
 ```
 
-> **Don't have `git`?** Click **Code → Download ZIP** on GitHub, unzip it, open Terminal in that folder, and run `./start.sh`.
+> **From next time on, just run `./start.sh`.**
+> *(Don't have `git`? Click **Code → Download ZIP** on GitHub, unzip it, open Terminal in that folder, and run `./setup.sh` then `./start.sh`.)*
 
-What happens automatically on first run:
-1. If `node` or `cloudflared` isn't installed on your machine, it offers an **isolated local install inside `./.bin/`** (no `sudo`, nothing installed globally).
-2. Generates a random password, opens an encrypted Cloudflare HTTPS tunnel, and **prints a QR code + password right in your terminal**.
+1. **`./setup.sh`**: Checks `python3`, `node`, and `cloudflared` (offering an isolated local install inside `./.bin/` with no `sudo`), installs `npm` packages, and creates `config.env` (just press Enter to accept random password & defaults, or pick a notification channel).
+2. **`./start.sh`**: Launches the server + encrypted Cloudflare HTTPS tunnel and **prints a QR code + password right in your terminal**.
 3. Point your phone camera at the QR code and log in.
 
 ---
 
-## Everyday Commands
+## Commands
 
 | Command | What it does |
 | --- | --- |
-| `./start.sh` | Start in foreground and show QR code (`Ctrl+C` to stop) |
-| `./start.sh --daemon` | Start in background |
+| `./setup.sh` | **First-time setup** (or re-run anytime to reconfigure port, password, or messenger alerts) |
+| `./start.sh` | Start server + tunnel in foreground and show QR code (`Ctrl+C` to stop) |
+| `./start.sh --daemon` | Start server + tunnel in background |
 | `./stop.sh` | Stop background server and tunnel |
-| `./setup.sh` | *(Optional)* Interactive wizard to customize port, password, or messenger alerts |
 
 ---
 
