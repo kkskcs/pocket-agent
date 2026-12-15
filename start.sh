@@ -4,9 +4,11 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 DAEMON_MODE=false
+AUTO_RETRY=false
 for arg in "$@"; do
   case "$arg" in
     --daemon) DAEMON_MODE=true ;;
+    --retry) AUTO_RETRY=true ;;
   esac
 done
 
@@ -156,21 +158,21 @@ ${public_url}"
   fi
 }
 
+DAEMON_STARTED=false
 cleanup() {
-  if [[ "$DAEMON_MODE" == "true" ]]; then
+  if [[ "$DAEMON_MODE" == "true" && "$DAEMON_STARTED" == "true" ]]; then
     return
   fi
   echo ""
   echo "[start.sh] Shutting down..."
   ./stop.sh >/dev/null 2>&1 || true
 }
-if [[ "$DAEMON_MODE" == "false" ]]; then
-  trap cleanup INT TERM EXIT
-fi
+trap cleanup INT TERM EXIT
 
 : >"$SERVER_LOG"
 : >"$TUNNEL_LOG"
 
+echo "[start.sh] Starting server on 127.0.0.1:${PORT}..."
 if [[ "$DAEMON_MODE" == "true" ]]; then
   SERVER_PID="$(python3 -c '
 import shutil, subprocess
@@ -186,11 +188,15 @@ else
   else
     node server.mjs >>"$SERVER_LOG" 2>&1 &
   fi
-  echo "$!" >"$SERVER_PID_FILE"
+  SERVER_PID="$!"
+  echo "$SERVER_PID" >"$SERVER_PID_FILE"
 fi
 
 for _ in $(seq 1 30); do
   if curl -fsS "http://127.0.0.1:${PORT}/api/auth/status" >/dev/null 2>&1; then
+    break
+  fi
+  if ! kill -0 "$SERVER_PID" 2>/dev/null; then
     break
   fi
   sleep 0.25
@@ -198,30 +204,88 @@ done
 
 if ! curl -fsS "http://127.0.0.1:${PORT}/api/auth/status" >/dev/null 2>&1; then
   echo "Error: Server failed to start on 127.0.0.1:${PORT}" >&2
+  if [[ -s "$SERVER_LOG" ]]; then
+    tail -n 10 "$SERVER_LOG" >&2
+  fi
   exit 1
 fi
 
-if [[ "$DAEMON_MODE" == "true" ]]; then
-  TUNNEL_PID="$(python3 -c '
+echo "[start.sh] Starting Cloudflare tunnel..."
+PUBLIC_URL=""
+RETRY_WAIT=10
+while true; do
+  : >"$TUNNEL_LOG"
+  if [[ "$DAEMON_MODE" == "true" ]]; then
+    TUNNEL_PID="$(python3 -c '
 import subprocess, sys
 port = sys.argv[1]
 with open(".run/tunnel.log", "a") as log:
     p = subprocess.Popen(["cloudflared", "tunnel", "--url", f"http://127.0.0.1:{port}"], stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
 print(p.pid)
 ' "$PORT")"
-  echo "$TUNNEL_PID" >"$TUNNEL_PID_FILE"
-else
-  cloudflared tunnel --url "http://127.0.0.1:${PORT}" >"$TUNNEL_LOG" 2>&1 &
-  echo "$!" >"$TUNNEL_PID_FILE"
-fi
+    echo "$TUNNEL_PID" >"$TUNNEL_PID_FILE"
+  else
+    cloudflared tunnel --url "http://127.0.0.1:${PORT}" >"$TUNNEL_LOG" 2>&1 &
+    TUNNEL_PID="$!"
+    echo "$TUNNEL_PID" >"$TUNNEL_PID_FILE"
+  fi
 
-PUBLIC_URL=""
-for _ in $(seq 1 60); do
-  PUBLIC_URL="$(grep -Eo 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' "$TUNNEL_LOG" | head -n 1 || true)"
+  PUBLIC_URL=""
+  TUNNEL_EXITED=false
+  for _ in $(seq 1 60); do
+    PUBLIC_URL="$(grep -Eo 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' "$TUNNEL_LOG" | head -n 1 || true)"
+    if [[ -n "$PUBLIC_URL" ]]; then
+      break
+    fi
+    if ! kill -0 "$TUNNEL_PID" 2>/dev/null; then
+      TUNNEL_EXITED=true
+      break
+    fi
+    sleep 0.5
+  done
+
   if [[ -n "$PUBLIC_URL" ]]; then
     break
   fi
-  sleep 0.5
+
+  if [[ "$TUNNEL_EXITED" == "true" ]]; then
+    if grep -qiE 'status 429|429 Too Many Requests' "$TUNNEL_LOG" 2>/dev/null; then
+      if [[ "$AUTO_RETRY" == "false" ]]; then
+        if [[ -t 0 ]]; then
+          echo "[start.sh] Cloudflare Quick Tunnel rate-limited (429)."
+          echo "[start.sh] Cloudflare temporarily limits quick tunnel creation when started repeatedly; waiting a moment usually resolves this."
+          read -r -p "Retry automatically until available? [Y/n] " RETRY_ANS
+          if [[ "${RETRY_ANS:-Y}" =~ ^[Yy]$ ]]; then
+            AUTO_RETRY=true
+          else
+            exit 1
+          fi
+        else
+          echo "[start.sh] Error: Cloudflare Quick Tunnel rate-limited (429)." >&2
+          echo "[start.sh] Cloudflare temporarily limits quick tunnel creation when started repeatedly; waiting a moment usually resolves this." >&2
+          if [[ -s "$TUNNEL_LOG" ]]; then
+            tail -n 5 "$TUNNEL_LOG" >&2
+          fi
+          echo "[start.sh] Tip: pass --retry to wait and retry automatically." >&2
+          exit 1
+        fi
+      fi
+      echo "[start.sh] Retrying Cloudflare tunnel in ${RETRY_WAIT}s... (Press Ctrl+C to cancel)"
+      sleep "$RETRY_WAIT"
+      if [[ "$RETRY_WAIT" -lt 30 ]]; then
+        RETRY_WAIT=$((RETRY_WAIT + 10))
+      fi
+      continue
+    fi
+
+    echo "[start.sh] Error: Cloudflare tunnel exited before providing a URL." >&2
+    if [[ -s "$TUNNEL_LOG" ]]; then
+      tail -n 5 "$TUNNEL_LOG" >&2
+    fi
+    exit 1
+  fi
+
+  break
 done
 
 if [[ -n "$PUBLIC_URL" ]]; then
@@ -249,6 +313,7 @@ if [[ -n "$PUBLIC_URL" ]]; then
 fi
 
 if [[ "$DAEMON_MODE" == "true" ]]; then
+  DAEMON_STARTED=true
   exit 0
 fi
 
