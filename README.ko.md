@@ -41,6 +41,7 @@ cd pocket-agent
 | `./start.sh` | 포그라운드 실행 및 QR 코드 출력 (`Ctrl+C`로 종료) |
 | `./start.sh --daemon` | 백그라운드(데몬)로 실행 |
 | `./stop.sh` | 백그라운드 서버 및 터널 종료 |
+| `./status.sh` | 서버·터널 실행 상태 및 현재 접속 URL 확인 (`--qr`로 QR 코드 재출력) |
 
 ---
 

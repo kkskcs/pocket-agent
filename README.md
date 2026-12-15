@@ -41,6 +41,7 @@ cd pocket-agent
 | `./start.sh` | Start server + tunnel in foreground and show QR code (`Ctrl+C` to stop) |
 | `./start.sh --daemon` | Start server + tunnel in background |
 | `./stop.sh` | Stop background server and tunnel |
+| `./status.sh` | Check server/tunnel status and current URL (add `--qr` to reprint QR code) |
 
 ---
 
