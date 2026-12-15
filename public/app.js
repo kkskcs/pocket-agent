@@ -469,7 +469,17 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-const TEXT_FILE_EXTS = /\.(txt|md|json|js|mjs|cjs|ts|tsx|jsx|css|py|sh|zsh|bash|yml|yaml|toml|xml|csv|log|env|sql|go|rs|java|c|cpp|h|ini|cfg|conf|plist|srt|vtt|diff|patch|tsv|properties|rb|php|swift|kt|scala|lua)$/i;
+const BINARY_FILE_EXTS =
+  /\.(zip|tar|gz|tgz|bz2|xz|7z|rar|dmg|pkg|iso|exe|dll|so|dylib|bin|wasm|class|jar|war|pyc|o|a|sqlite|sqlite3|db|docx|xlsx|pptx|key|pages|numbers|ttf|otf|woff|woff2|eot)$/i;
+const TEXT_PREVIEW_MAX_BYTES = 512 * 1024;
+
+function looksLikeBinary(bytes) {
+  const limit = Math.min(bytes.length, 8192);
+  for (let i = 0; i < limit; i++) {
+    if (bytes[i] === 0) return true;
+  }
+  return false;
+}
 
 async function openLocalFile(rawPath, sessionId) {
   let cleaned = (rawPath || '').trim();
@@ -522,12 +532,13 @@ async function openLocalFile(rawPath, sessionId) {
     return;
   }
 
-  const hasExt = /\.[a-zA-Z0-9]{1,10}$/.test(fileName);
-  if ((TEXT_FILE_EXTS.test(cleaned) || !hasExt) && fileViewerPre) {
+  if (!BINARY_FILE_EXTS.test(cleaned) && fileViewerPre) {
     fileViewerPre.textContent = tr('viewer.loading');
     fileViewerPre.classList.remove('hidden');
     try {
-      const res = await fetch(fileUrl);
+      const res = await fetch(fileUrl, {
+        headers: { Range: `bytes=0-${TEXT_PREVIEW_MAX_BYTES - 1}` },
+      });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         fileViewerPre.textContent = tr('viewer.loadFailed', {
@@ -536,7 +547,24 @@ async function openLocalFile(rawPath, sessionId) {
         });
         return;
       }
-      fileViewerPre.textContent = await res.text();
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      if (looksLikeBinary(bytes)) {
+        fileViewerPre.classList.add('hidden');
+        if (fileViewerFallbackMsg) {
+          fileViewerFallbackMsg.textContent = tr('viewer.unsupported', { name: fileName });
+        }
+        fileViewerFallback?.classList.remove('hidden');
+        return;
+      }
+      let text = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+      if (res.status === 206) {
+        const rangeMatch = (res.headers.get('Content-Range') || '').match(/\/(\d+)$/);
+        const total = rangeMatch ? Number(rangeMatch[1]) : 0;
+        if (total > bytes.length) {
+          text += `\n\n... (truncated: showing first 512 KB of ${(total / (1024 * 1024)).toFixed(2)} MB)`;
+        }
+      }
+      fileViewerPre.textContent = text;
     } catch (err) {
       fileViewerPre.textContent = tr('viewer.loadFailed', {
         status: 'ERR',
