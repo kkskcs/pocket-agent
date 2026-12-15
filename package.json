@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "setup": "./setup.sh",
     "start": "node server.mjs",
     "tunnel": "./start.sh",
     "stop": "./stop.sh"

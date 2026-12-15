@@ -1,32 +1,15 @@
 # Pocket Agent
 
-**Zero-config, 1-command tunneling web terminal** to control your home PC, local AI coding agents, files, and dev servers from your phone or tablet.
+**Run `./start.sh` on your Mac or Linux PC. Scan the QR code on your phone. Done.**
+
+No router port-forwarding. No domain. No VPN. No account signup.
+Control your home PC terminal, local AI coding agents (Claude Code, Codex, Antigravity, etc.), files, and localhost dev servers directly from your phone or tablet.
 
 [한국어 문서 (Korean)](./README.ko.md)
 
 ---
 
-## Why Pocket Agent?
-
-Existing web terminals (`ttyd`, `Wetty`, etc.) only open a local port—you still have to configure port forwarding, domains, SSL, VPNs, and struggle with broken mobile keyboards.
-
-**Pocket Agent** bundles everything into one lightweight command:
-- **1-Command HTTPS Tunnel**: Launches a local server (`127.0.0.1`) + free Cloudflare Quick Tunnel (`trycloudflare.com`) with no router port-forwarding or account setup.
-- **Mobile & iOS PWA Ready**: 2-row shortcut bar (`Esc`, `Clear`, `Ctrl+W`, `Paste`, `Upload`, `Shift+Enter`, `Enter`, arrows, `Home/End`, `PgUp/PgDn`), Korean/IME input helper, custom touch scrollbar, and font settings.
-- **In-App File Viewer & Upload**: Tap any file path in terminal output to preview (images, video, audio, code, PDF, HTML) and save via the iOS Share Sheet without leaving the PWA. Upload photos/files/folders straight into `/tmp/pocket-agent-uploads` and auto-insert their paths.
-- **Authenticated Reverse Proxy**: Expose local web/API servers (`localhost:3000`, etc.) under `/proxy/<subpath>/` behind the same login session.
-- **Multi-Channel Notifications**: Automatically send your new tunnel URL to Slack, Discord, Telegram, ntfy, or macOS iMessage.
-
----
-
-## Quick Start
-
-### Requirements
-- **macOS** or **Linux** (including **WSL2**)
-- **Python 3** (pre-installed on macOS/most Linux distros; used for the thin PTY bridge)
-- **Node.js (>= 18)** and **cloudflared** — if missing, `./start.sh` will show manual install commands *or* offer to download them locally into `./.bin/` (keeping your system clean).
-
-### 1. Clone & Run
+## 30-Second Start (Zero-Config)
 
 ```bash
 git clone https://github.com/kkskcs/pocket-agent.git
@@ -34,114 +17,86 @@ cd pocket-agent
 ./start.sh
 ```
 
-On first run, `./start.sh` will:
-1. Check `python3`, `node`, and `cloudflared` (offering local `./.bin/` install if `node` or `cloudflared` is missing, or pass `--auto-install`).
-2. Run `npm install` if `node_modules` is missing.
-3. Generate `config.env` with a random password and session secret (`chmod 600`).
-4. Start `server.mjs` on `127.0.0.1` and open a Cloudflare HTTPS tunnel, printing your **Public URL** and **Password**.
+> **Don't have `git`?** Click **Code → Download ZIP** on GitHub, unzip it, open Terminal in that folder, and run `./start.sh`.
 
-### 2. Useful Commands
-
-| Command | Description |
-| --- | --- |
-| `./start.sh` | Start server + tunnel in foreground (`Ctrl+C` to stop) |
-| `./start.sh --daemon` | Start server + tunnel in background |
-| `./start.sh --auto-install` | Auto-install missing `node`/`cloudflared` into `./.bin/` without prompting |
-| `./stop.sh` | Stop server and tunnel |
+What happens automatically on first run:
+1. If `node` or `cloudflared` isn't installed on your machine, it offers an **isolated local install inside `./.bin/`** (no `sudo`, nothing installed globally).
+2. Generates a random password, opens an encrypted Cloudflare HTTPS tunnel, and **prints a QR code + password right in your terminal**.
+3. Point your phone camera at the QR code and log in.
 
 ---
 
-## Configuration (`config.env`)
+## Everyday Commands
 
-`config.env` is auto-created on first run (see `config.env.example` for all options). Because it has no leading dot, you can open and edit it directly in Finder/Explorer.
+| Command | What it does |
+| --- | --- |
+| `./start.sh` | Start in foreground and show QR code (`Ctrl+C` to stop) |
+| `./start.sh --daemon` | Start in background |
+| `./stop.sh` | Stop background server and tunnel |
+| `./setup.sh` | *(Optional)* Interactive wizard to customize port, password, or messenger alerts |
+
+---
+
+## Built for Real Mobile Use
+
+Most web terminals (`ttyd`, `Wetty`) only expose a bare desktop terminal on a local port. Pocket Agent is built specifically for controlling a PC from an iPhone, iPad, or Android phone:
+
+- **Mobile Shortcut Bar & IME**: Toggleable 2-row key bar (`Esc`, `Tab`, `Clear`, `Ctrl+W`, `Paste`, `Upload`, `Shift+Enter`, `Enter`, arrows, `Home/End`, `PgUp/PgDn`) + dedicated Korean/CJK input bar + 1-tap plain-text select/copy view.
+- **Session Activity Dots**: Live indicator dots show at a glance which background tabs are actively streaming output vs. idle, with instant incremental WebSocket reconnects.
+- **Tap-to-Preview & iOS Share Save**: Tap any file path in terminal output (`/Users/...`, `/home/...`, `/tmp/...`, `~/...`, or relative paths) to preview images, video, audio, code, PDF, or HTML in-app—and save directly via the iOS Share Sheet without leaving the PWA.
+- **Photo & File Upload**: Tap the paperclip icon (or drag & drop) to upload phone photos or files to your PC and auto-insert their shell-escaped paths into your prompt.
+- **Localhost Reverse Proxy**: Expose any local dev server (`localhost:3000`, etc.) under a subpath from the **Proxy** menu, protected by the same login session (works seamlessly inside iOS PWA too).
+
+### Tip: Install as an iOS / Android App (PWA)
+Open the tunnel URL in Safari (iOS) or Chrome (Android) → **Share / Menu → Add to Home Screen** for a full-screen native-app feel.
+
+---
+
+## Optional Customization
+
+You don't need to touch any config to use Pocket Agent. When you want to customize settings, either run the interactive wizard:
+
+```bash
+./setup.sh
+```
+
+or edit **`config.env`** directly in Finder / any text editor (see [`config.env.example`](./config.env.example)).
+
+### `config.env` Options
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `PORT` | `3789` | Local HTTP/WebSocket port (`127.0.0.1`) |
-| `POCKET_AGENT_PASSWORD` | *(auto-generated)* | Login password |
-| `POCKET_AGENT_SESSION_SECRET` | *(auto-generated)* | HMAC secret for signing session cookies |
-| `NOTIFY_SEND_PASSWORD` | `0` | Set `1` to also send the password in startup notifications |
-| `UPLOAD_DIR` | `/tmp/pocket-agent-uploads` | Directory for uploaded files/photos |
+| `PORT` | `3789` | Local server port (`127.0.0.1`) |
+| `POCKET_AGENT_PASSWORD` | *(random)* | Login password |
+| `POCKET_AGENT_SESSION_SECRET` | *(random)* | HMAC secret for session cookies |
+| `DEFAULT_CWD` | `$HOME` | Default starting folder for new terminal sessions |
+| `UPLOAD_DIR` | `/tmp/pocket-agent-uploads` | Folder where uploaded photos/files are saved |
+| `NOTIFY_SEND_PASSWORD` | `0` | Set `1` to also include the password in messenger alerts |
+
+### Automatic URL Notifications (Slack / Discord / Telegram / ntfy / iMessage)
+
+Running `./start.sh --daemon` headless? Configure any channel via `./setup.sh` or `config.env` to receive the new HTTPS URL automatically on startup:
+
+- **Slack**: `SLACK_WEBHOOK_URL=https://hooks.slack.com/services/...` (or `SLACK_BOT_TOKEN` + `SLACK_CHANNEL`)
+- **Discord**: `DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...`
+- **Telegram**: `TELEGRAM_BOT_TOKEN=...` and `TELEGRAM_CHAT_ID=...`
+- **ntfy**: `NTFY_URL=https://ntfy.sh/your-secret-topic` (optional `NTFY_TOKEN`)
+- **macOS iMessage**: `IMESSAGE_TO=you@icloud.com`
+
+### Adding a Language (i18n)
+
+UI strings live in [`public/locales/`](./public/locales/) (`en.json`, `ko.json`). Copy `en.json` to `public/locales/<code>.json` (e.g., `ja.json`), set `"_meta": { "name": "日本語" }`, and reload—it appears automatically in **Settings (`⚙`) → Language**.
 
 ---
 
-## Notification Channels (Optional)
+## Security Overview
 
-Configure any combination in `config.env` to receive the Public URL whenever `./start.sh` starts:
+- **Localhost-only server**: Binds strictly to `127.0.0.1`; external traffic enters only through Cloudflare's encrypted HTTPS tunnel.
+- **Hardened auth**: `timingSafeEqual` password verification, HMAC-SHA256 `HttpOnly; SameSite=Strict; Secure` cookies, per-IP login rate limiting (5 failures / 5 min), WebSocket `Origin` checks, and sandboxed HTML previews.
+- **Path boundaries**: File previews and uploads enforce `realpathSync` checks restricted to `$HOME` and `UPLOAD_DIR`.
+- **Best practices**: Keep a strong password, leave `NOTIFY_SEND_PASSWORD=0` on shared channels, and if you want a permanent custom domain or SSO/2FA, run `node server.mjs` behind a **Cloudflare Named Tunnel + Cloudflare Access**.
 
-### 1. Slack
-- **Webhook**: Create an Incoming Webhook in your Slack App and set:
-  ```env
-  SLACK_WEBHOOK_URL=https://hooks.slack.com/services/XXX/YYY/ZZZ
-  ```
-- **Bot Token**: Or use a Bot Token (`chat:write` scope) + Channel ID:
-  ```env
-  SLACK_BOT_TOKEN=xoxb-your-bot-token
-  SLACK_CHANNEL=C0123456789
-  ```
-
-### 2. Discord
-- In your Discord channel: **Edit Channel → Integrations → Webhooks → New Webhook → Copy Webhook URL**:
-  ```env
-  DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/XXX/YYY
-  ```
-
-### 3. Telegram
-- Create a bot via `@BotFather` to get `TELEGRAM_BOT_TOKEN`, send a message to your bot, then get your `chat.id` from `https://api.telegram.org/bot<TOKEN>/getUpdates`:
-  ```env
-  TELEGRAM_BOT_TOKEN=123456:ABC-DEF
-  TELEGRAM_CHAT_ID=123456789
-  ```
-
-### 4. ntfy
-- Install the ntfy app on iOS/Android, pick a secret topic name, and set:
-  ```env
-  NTFY_URL=https://ntfy.sh/your-secret-topic
-  # NTFY_TOKEN=tk_...   # optional if using a private server/topic
-  ```
-
-### 5. macOS iMessage (macOS only)
-- Uses the signed-in **Messages** app on your Mac:
-  ```env
-  IMESSAGE_TO=you@icloud.com
-  ```
-
----
-
-## iOS / iPadOS PWA Setup
-
-1. Open the **Public URL** in Safari on iPhone or iPad and log in.
-2. Tap **Share → Add to Home Screen**.
-3. Launch **Pocket Agent** from your Home Screen for a full-screen terminal experience.
-4. Use the **top-right `⌄` button** to reveal connection status, refresh (`↻`), settings (`⚙`), keyboard toggle, Proxy, and Logout.
-
----
-
-## Reverse Proxy
-
-Open **Proxy** from the top menu (`/proxies`) to expose local dev servers (e.g., `localhost:3000` → `/app/`):
-- Protected by the same Pocket Agent login cookie (both HTTP and WebSocket upgrades).
-- Enable **Strip Prefix** if your upstream app expects `/` instead of `/app/`.
-
----
-
-## Adding a New Language (i18n)
-
-Pocket Agent supports file-based localization in `public/locales/`:
-1. Copy `public/locales/en.json` to `public/locales/<code>.json` (e.g., `ja.json`).
-2. Update `"_meta": { "name": "日本語" }` and translate the values.
-3. Reload the page—`server.mjs` automatically discovers `public/locales/*.json` and adds it to **Settings → Language**.
-
----
-
-## Security Notes
-
-- **Local-only binding**: `server.mjs` binds strictly to `127.0.0.1` and is only exposed via Cloudflare's encrypted HTTPS tunnel.
-- **Auth & Sessions**: `timingSafeEqual` password check, HMAC-SHA256 signed `HttpOnly; SameSite=Strict; Secure` cookies, per-IP login rate limiting (5 failures / 5 min), and WebSocket `Origin` verification.
-- **Path isolation**: File viewer and uploads enforce `realpathSync` boundary checks within `$HOME` and `UPLOAD_DIR`.
-- **Recommendations**:
-  - Use a strong, random `POCKET_AGENT_PASSWORD` (keep `NOTIFY_SEND_PASSWORD=0` if using shared chat channels).
-  - Quick Tunnels (`trycloudflare.com`) are great for personal ad-hoc use (URL changes on restart). For a permanent URL or extra SSO/2FA, pair `node server.mjs` with a **Cloudflare Named Tunnel** and **Cloudflare Access**.
+*(Requirements note: macOS or Linux/WSL2 with `python3` installed—pre-installed on macOS and almost all Linux distros.)*
 
 ---
 

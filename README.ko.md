@@ -1,32 +1,15 @@
 # Pocket Agent
 
-집 PC의 터미널, 로컬 AI 코딩 에이전트, 파일, 로컬 웹 서버를 **밖에서 폰·태블릿으로 바로 연결해 제어하는 Zero-Config 터널링 웹 터미널**입니다.
+**집 PC에서 `./start.sh` 한 줄 실행하고, 화면에 뜬 QR 코드를 폰으로 찍으면 끝.**
+
+공유기 포트포워딩 없음. 도메인 없음. VPN 없음. 회원가입 없음.
+밖에서 스마트폰·태블릿으로 집 PC 터미널, 로컬 AI 코딩 에이전트(Claude Code, Codex, Antigravity 등), 파일, 로컬 개발 서버를 바로 제어하세요.
 
 [English README](./README.md)
 
 ---
 
-## 왜 Pocket Agent인가요?
-
-기존 웹 터미널(`ttyd`, `Wetty` 등)은 로컬 포트만 열어줄 뿐이라 공유기 포트포워딩·도메인·SSL·VPN을 직접 엮어야 하고, 모바일에서는 한글 입력이나 단축키 사용이 어렵습니다.
-
-**Pocket Agent**는 실행 한 번으로 모든 걸 묶어 제공합니다:
-- **원커맨드 HTTPS 터널링**: 공유기 설정이나 계정 없이 로컬 서버(`127.0.0.1`) + 무료 Cloudflare Quick Tunnel(`trycloudflare.com`)을 바로 엽니다.
-- **모바일 & iOS PWA 최적화**: 2줄 단축키 바(`Esc`, `Clear`, `Ctrl+W`, `Paste`, `Upload`, `Shift+Enter`, `Enter`, 방향키, `Home/End`, `PgUp/PgDn`), 한글 IME 입력기, 터치 스크롤바, 폰트 설정 지원.
-- **인앱 파일 뷰어 & 업로드**: 터미널 출력의 파일 경로를 탭하면 PWA를 벗어나지 않고 팝업/전체화면으로 미리보기(이미지·영상·오디오·코드·PDF·HTML)하고 iOS 공유 시트로 저장할 수 있습니다. 폰 사진/파일/폴더 업로드 시 `/tmp/pocket-agent-uploads`에 저장 후 경로가 자동 입력됩니다.
-- **인증된 리버스 프록시**: 로컬 웹/API 서버(`localhost:3000` 등)를 동일한 로그인 세션 뒤에서 `/proxy/<subpath>/`로 바로 열어볼 수 있습니다.
-- **다중 알림 채널**: 서버 시작 시 접속 URL을 Slack, Discord, Telegram, ntfy, macOS iMessage로 자동 전송합니다.
-
----
-
-## 빠른 시작
-
-### 요구 사항
-- **macOS** 또는 **Linux** (**WSL2** 포함)
-- **Python 3** (macOS/대부분의 Linux에 기본 설치됨, PTY 터미널 브릿지용)
-- **Node.js (>= 18)** 및 **cloudflared** — 설치되어 있지 않으면 `./start.sh` 실행 시 직접 설치 안내와 함께 **프로젝트 폴더 내(`./.bin/`) 자동 로컬 설치** 선택지를 제공합니다.
-
-### 1. 설치 및 실행
+## 30초 시작하기 (Zero-Config)
 
 ```bash
 git clone https://github.com/kkskcs/pocket-agent.git
@@ -34,114 +17,84 @@ cd pocket-agent
 ./start.sh
 ```
 
-첫 실행 시 `./start.sh`가 자동으로:
-1. `python3`, `node`, `cloudflared` 확인 (`node`/`cloudflared` 미설치 시 `./.bin/` 로컬 설치 여부 질문 또는 `--auto-install` 사용)
-2. `node_modules`가 없으면 `npm install` 실행
-3. 랜덤 비밀번호와 세션 시크릿이 담긴 `config.env` 생성 (`chmod 600`)
-4. `server.mjs`와 Cloudflare HTTPS 터널을 실행하고 **Public URL**과 **Password** 출력
+> **`git`이 없으신가요?** GitHub 페이지 우측 상단 **Code → Download ZIP**을 눌러 압축을 풀고, 해당 폴더에서 터미널을 열어 `./start.sh`만 실행하면 됩니다.
 
-### 2. 주요 명령어
+첫 실행 시 자동으로 처리되는 것:
+1. PC에 `node`나 `cloudflared`가 없어도 전역 설치(`sudo`) 없이 **폴더 안(`./.bin/`)에 격리 설치**할 수 있게 안내합니다.
+2. 랜덤 비밀번호를 만들고 Cloudflare 암호화 HTTPS 터널을 열어 **콘솔에 QR 코드와 비밀번호를 바로 띄웁니다**.
+3. 폰 카메라로 QR 코드를 찍고 로그인하면 바로 연결됩니다.
+
+---
+
+## 기본 명령어
 
 | 명령어 | 설명 |
 | --- | --- |
-| `./start.sh` | 포그라운드로 서버 + 터널 실행 (`Ctrl+C`로 종료) |
-| `./start.sh --daemon` | 백그라운드(데몬)로 서버 + 터널 실행 |
-| `./start.sh --auto-install` | 없는 `node`/`cloudflared`를 질문 없이 `./.bin/`에 자동 설치 |
-| `./stop.sh` | 서버 및 터널 종료 |
+| `./start.sh` | 실행 및 QR 코드 출력 (`Ctrl+C`로 종료) |
+| `./start.sh --daemon` | 백그라운드(데몬)로 실행 |
+| `./stop.sh` | 백그라운드 서버 및 터널 종료 |
+| `./setup.sh` | *(선택)* 포트·비밀번호·메신저 알림을 대화형으로 설정/변경 |
 
 ---
 
-## 설정 (`config.env`)
+## 모바일 실사용에 맞춘 기능
 
-첫 실행 시 `config.env`가 자동 생성됩니다(전체 옵션은 `config.env.example` 참고). 앞에 점(`.`)이 없어 Finder나 탐색기에서 바로 열어 수정할 수 있습니다.
+기존 웹 터미널(`ttyd`, `Wetty` 등)은 로컬 포트에 PC용 터미널만 띄워줄 뿐입니다. Pocket Agent는 처음부터 **아이폰·아이패드·안드로이드에서 집 PC를 실제로 굴리기 위해** 만들어졌습니다.
+
+- **모바일 2줄 특수키 패널 & 한글 입력기**: 켜고 끌 수 있는 특수키 바(`Esc`, `Tab`, `Clear`, `Ctrl+W`, `Paste`, `Upload`, `Shift+Enter`, `Enter`, 방향키, `Home/End`, `PgUp/PgDn`) + 한글 IME 입력창 + 터미널 텍스트 영역 선택/복사 뷰어 제공 (PC 접속 시에는 상단 메뉴에서 특수키 바 숨김 가능).
+- **세션 출력 상태 점 표시 & 즉시 재연결**: 백그라운드 탭이 출력 중인지 유휴 상태인지 점 색상으로 바로 구분하고, 화면 전환 후 돌아와도 놓친 출력만 증분 수신합니다.
+- **경로 탭 미리보기 & iOS 공유 시트 저장**: 터미널에 찍힌 파일 경로(`/Users/...`, `/home/...`, `/tmp/...`, `~/...`, 상대 경로)를 탭하면 앱 안에서 이미지·영상·오디오·코드·PDF·HTML을 바로 보고 iOS 공유 시트로 저장합니다.
+- **폰 사진·파일 바로 업로드**: 클립 아이콘 탭(또는 드래그 앤 드롭)으로 폰 사진이나 파일을 올리면 PC에 저장된 뒤 터미널에 경로가 자동 입력됩니다.
+- **로컬 서버 리버스 프록시**: `localhost:3000` 같은 로컬 웹/API 서버를 **Proxy** 메뉴에서 등록해 동일한 로그인 세션 안에서 바로 열어볼 수 있습니다(iOS PWA 전체화면 뷰어 지원).
+
+### 팁: 홈 화면에 앱(PWA)으로 추가하기
+아이폰 Safari(또는 안드로이드 Chrome)에서 접속 후 **공유/메뉴 → 홈 화면에 추가**를 누르면 주소창 없는 전체화면 앱처럼 쓸 수 있습니다.
+
+---
+
+## 선택 설정 (필요할 때만)
+
+별도 설정 없이 바로 쓸 수 있으며, 비밀번호·포트·알림을 바꾸고 싶을 때만 아래 대화형 마법사를 실행하거나 **`config.env`** 파일을 텍스트 편집기로 열면 됩니다(숨김 파일이 아니라 Finder에서 바로 보입니다).
+
+```bash
+./setup.sh
+```
+
+### `config.env` 주요 항목
 
 | 변수 | 기본값 | 설명 |
 | --- | --- | --- |
-| `PORT` | `3789` | 로컬 HTTP/WebSocket 포트 (`127.0.0.1`) |
-| `POCKET_AGENT_PASSWORD` | *(자동 생성)* | 로그인 비밀번호 |
-| `POCKET_AGENT_SESSION_SECRET` | *(자동 생성)* | 세션 쿠키 서명용 HMAC 시크릿 |
-| `NOTIFY_SEND_PASSWORD` | `0` | `1`로 설정 시 알림 메시지에 비밀번호도 함께 전송 |
-| `UPLOAD_DIR` | `/tmp/pocket-agent-uploads` | 업로드된 파일/사진 저장 경로 |
+| `PORT` | `3789` | 로컬 서버 포트 (`127.0.0.1`) |
+| `POCKET_AGENT_PASSWORD` | *(자동 생성)* | 접속 비밀번호 |
+| `POCKET_AGENT_SESSION_SECRET` | *(자동 생성)* | 세션 쿠키 서명용 시크릿 |
+| `DEFAULT_CWD` | `$HOME` | 새 세션 시작 시 기본 작업 폴더 |
+| `UPLOAD_DIR` | `/tmp/pocket-agent-uploads` | 업로드된 사진/파일 저장 경로 |
+| `NOTIFY_SEND_PASSWORD` | `0` | `1`로 변경 시 알림 메시지에 비밀번호도 함께 전송 |
+
+### 시작 시 접속 URL 자동 알림 (Slack / Discord / Telegram / ntfy / iMessage)
+
+`./start.sh --daemon`으로 모니터 없이 띄울 때 유용합니다. `./setup.sh`에서 선택하거나 `config.env`에 원하는 채널만 적어두면 시작할 때마다 새 URL을 보내줍니다.
+
+- **Slack**: `SLACK_WEBHOOK_URL=https://hooks.slack.com/services/...` (또는 `SLACK_BOT_TOKEN` + `SLACK_CHANNEL`)
+- **Discord**: `DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...`
+- **Telegram**: `TELEGRAM_BOT_TOKEN=...` 및 `TELEGRAM_CHAT_ID=...`
+- **ntfy**: `NTFY_URL=https://ntfy.sh/나만의토픽` (선택: `NTFY_TOKEN`)
+- **macOS iMessage**: `IMESSAGE_TO=you@icloud.com` (Mac 메시지 앱 연동)
+
+### 새 언어 추가 (i18n)
+
+[`public/locales/`](./public/locales/) 폴더의 `en.json`을 `public/locales/<코드>.json`(예: `ja.json`)으로 복사하고 `"_meta": { "name": "日本語" }`와 문구를 번역하면 **설정(`⚙`) → 언어** 목록에 자동으로 나타납니다.
 
 ---
 
-## 알림 채널 설정 (선택)
+## 보안 구조
 
-`config.env`에 원하는 채널을 입력하면 `./start.sh` 실행 시 Public URL을 자동으로 보내줍니다.
+- **로컬 전용 바인딩**: 서버는 `127.0.0.1`에만 열리며, 외부에서는 Cloudflare HTTPS 암호화 터널로만 접근됩니다.
+- **인증·방어**: `timingSafeEqual` 비밀번호 검증, HMAC-SHA256 서명 쿠키(`HttpOnly; SameSite=Strict; Secure`), IP별 로그인 실패 제한(5분당 5회), WebSocket `Origin` 검증, HTML 미리보기 샌드박스 적용.
+- **경로 격리**: 파일 열기/업로드 시 `realpathSync`로 `$HOME`과 `UPLOAD_DIR` 외부 접근을 차단합니다.
+- **권장 사항**: 추측하기 어려운 비밀번호를 유지하고(공용 채널 알림 시 `NOTIFY_SEND_PASSWORD=0` 권장), 고정 도메인이나 2차 인증(SSO)이 필요한 경우 `node server.mjs`에 **Cloudflare Named Tunnel + Cloudflare Access**를 연결해 사용할 수 있습니다.
 
-### 1. Slack
-- **Webhook**: Slack 앱에서 Incoming Webhook 생성 후 입력
-  ```env
-  SLACK_WEBHOOK_URL=https://hooks.slack.com/services/XXX/YYY/ZZZ
-  ```
-- **Bot Token**: 또는 Bot Token(`chat:write` 권한) + 채널 ID 입력
-  ```env
-  SLACK_BOT_TOKEN=xoxb-your-bot-token
-  SLACK_CHANNEL=C0123456789
-  ```
-
-### 2. Discord
-- 채널 설정 → **연동(Integrations) → 웹후크(Webhooks) → 새 웹후크 → URL 복사**
-  ```env
-  DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/XXX/YYY
-  ```
-
-### 3. Telegram
-- `@BotFather`로 봇 생성 후 토큰 발급 → 봇에게 아무 메시지 전송 → `https://api.telegram.org/bot<TOKEN>/getUpdates`에서 `chat.id` 확인
-  ```env
-  TELEGRAM_BOT_TOKEN=123456:ABC-DEF
-  TELEGRAM_CHAT_ID=123456789
-  ```
-
-### 4. ntfy
-- iOS/Android에 `ntfy` 앱 설치 후 나만의 토픽 이름 지정
-  ```env
-  NTFY_URL=https://ntfy.sh/your-secret-topic
-  # NTFY_TOKEN=tk_...   # 비공개 서버/토픽 사용 시 선택 입력
-  ```
-
-### 5. macOS iMessage (macOS 전용)
-- Mac의 **메시지** 앱에 로그인된 계정으로 전송
-  ```env
-  IMESSAGE_TO=you@icloud.com
-  ```
-
----
-
-## iOS / iPadOS PWA 설치
-
-1. 아이폰/아이패드 Safari로 **Public URL**에 접속해 로그인합니다.
-2. **공유 버튼 → 홈 화면에 추가**를 누릅니다.
-3. 홈 화면의 **Pocket Agent** 아이콘으로 실행하면 전체화면 앱처럼 동작합니다.
-4. 우측 상단 **`⌄` 버튼**을 누르면 연결 상태, 새로고침(`↻`), 설정(`⚙`), 키보드 토글, Proxy, Logout 메뉴가 열립니다.
-
----
-
-## 리버스 프록시
-
-상단 메뉴의 **Proxy**(`/proxies`)에서 로컬 개발 서버(예: `localhost:3000` → `/app/`)를 등록할 수 있습니다.
-- HTTP와 WebSocket 모두 Pocket Agent 로그인 쿠키로 보호됩니다.
-- 대상 서버가 `/app/` 대신 `/` 경로를 기대한다면 **Strip Prefix**를 켜세요.
-
----
-
-## 새 언어 추가 (i18n)
-
-`public/locales/` 폴더에 언어별 JSON 파일을 두는 구조입니다:
-1. `public/locales/en.json`을 `public/locales/<코드>.json`(예: `ja.json`)으로 복사합니다.
-2. `"_meta": { "name": "日本語" }`와 각 문구를 번역합니다.
-3. 새로고침하면 `server.mjs`가 자동으로 인식해 **설정 → 언어** 목록에 추가됩니다.
-
----
-
-## 보안 안내
-
-- **로컬 전용 바인딩**: `server.mjs`는 `127.0.0.1`에만 바인딩되며, 외부에는 Cloudflare의 암호화된 HTTPS 터널을 통해서만 노출됩니다.
-- **인증 및 세션**: `timingSafeEqual` 비밀번호 검증, HMAC-SHA256 서명 쿠키(`HttpOnly; SameSite=Strict; Secure`), IP별 로그인 실패 횟수 제한(5분당 5회), WebSocket `Origin` 검증을 적용했습니다.
-- **경로 격리**: 파일 뷰어와 업로드는 `realpathSync`로 `$HOME` 및 `UPLOAD_DIR` 경계 밖 접근을 차단합니다.
-- **권장 사항**:
-  - 길고 추측하기 어려운 `POCKET_AGENT_PASSWORD`를 사용하세요(공용 채팅방 알림 시 `NOTIFY_SEND_PASSWORD=0` 유지 권장).
-  - Quick Tunnel(`trycloudflare.com`)은 재시작마다 주소가 바뀝니다. 고정 도메인이나 2차 인증(SSO)이 필요하면 `node server.mjs`에 **Cloudflare Named Tunnel + Cloudflare Access**를 연결해 사용하세요.
+*(지원 환경: `python3`가 설치된 macOS 또는 Linux/WSL2 — macOS와 대부분의 Linux 배포판에 기본 내장)*
 
 ---
 
