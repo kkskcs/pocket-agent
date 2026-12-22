@@ -51,6 +51,7 @@ cd pocket-agent
 | `./setup.sh` | **최초 1회 설치/초기 설정** (이후 포트·비밀번호·메신저 알림을 바꿀 때도 재실행) |
 | `./start.sh` | 포그라운드 실행 및 QR 코드 출력 (`Ctrl+C`로 종료) |
 | `./start-daemon.sh` | 백그라운드(데몬)로 실행 (`./start.sh --daemon`과 동일) |
+| `./reload.sh` | 실행 중인 Cloudflare 터널 URL은 유지한 채 서버(`server.mjs`)만 재시작 |
 | `./stop.sh` | 백그라운드 서버 및 터널 종료 |
 | `./status.sh` | 서버·터널 실행 상태 및 현재 접속 URL 확인 (`--qr`로 QR 코드 재출력) |
 
@@ -68,7 +69,7 @@ cd pocket-agent
    - **멀티 탭 터미널 WebSocket**
    - **로컬 파일 미리보기 & 업로드** (`/api/file`, `/api/upload` — `$HOME`과 `UPLOAD_DIR` 내부로 경로 격리)
    - **로컬 서버 리버스 프록시** (`/<subpath>` → `localhost:3000`, `:8000` 등 HTTP + WebSocket 전달)
-4. **백그라운드 데몬 & 절전 방지**: `./start-daemon.sh`로 띄우면 `server.mjs`(macOS에서는 `caffeinate -i`로 유휴 절전 방지)와 `cloudflared`가 백그라운드로 실행되며, PID·로그는 `.run/`에 저장되고 메신저로 새 접속 URL을 받아 `./status.sh`·`./stop.sh`로 언제든 확인·종료할 수 있습니다.
+4. **백그라운드 데몬**: `./start-daemon.sh`로 띄우면 `server.mjs`와 `cloudflared`가 백그라운드로 실행되며, PID·로그는 `.run/`에 저장되고 메신저로 새 접속 URL을 받아 `./reload.sh`·`./status.sh`·`./stop.sh`로 언제든 재시작·확인·종료할 수 있습니다.
 
 ---
 
@@ -188,7 +189,7 @@ Pocket Agent의 모든 사용자 상태는 프로젝트 루트의 **`config/`** 
 1. 새 `pocket-agent/config/` 폴더에 기존 **`config/pocket.config`**(프록시를 썼다면 **`config/proxies.json`**도 함께)만 복사해 넣습니다.
 2. `./setup.sh` 실행(`config/pocket.config` 재설정 질문에서 Enter로 기존 파일 유지) → `./start.sh`만 실행하면 이전 환경 그대로 이어집니다.
 
-### 시작 시 접속 URL 자동 알림 (Slack / Discord / Telegram / ntfy / iMessage)
+### 시작 시 접속 URL 자동 알림 (Slack / Discord / Telegram / ntfy)
 
 `./start-daemon.sh`으로 모니터 없이 띄울 때 유용합니다. `./setup.sh`에서 선택하거나 `config/pocket.config`에 원하는 채널만 적어두면 시작할 때마다 새 URL을 보내줍니다.
 
@@ -196,7 +197,14 @@ Pocket Agent의 모든 사용자 상태는 프로젝트 루트의 **`config/`** 
 - **Discord**: `DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...`
 - **Telegram**: `TELEGRAM_BOT_TOKEN=...` 및 `TELEGRAM_CHAT_ID=...`
 - **ntfy**: `NTFY_URL=https://ntfy.sh/나만의토픽` (선택: `NTFY_TOKEN`)
-- **macOS iMessage**: `IMESSAGE_TO=you@icloud.com` (Mac 메시지 앱 연동)
+
+### 장시간 원격 접속 시 절전 방지 팁
+
+Pocket Agent는 호스트 OS의 전원 정책을 임의로 덮어쓰지 않습니다. 자리를 비운 사이 PC가 유휴 절전에 들어가면 터널과 활성 터미널 세션도 함께 멈추므로, 상시 원격 접속이 필요하면 OS 설정을 맞춰두세요.
+
+- **macOS (권장)**: **시스템 설정 → 배터리 / 에너지**에서 **"전원 어댑터 사용 시 디스플레이가 꺼져 있을 때 자동으로 잠자기 방지"**를 켜세요(맥미니 등 상시 서버는 `sudo pmset -c sleep 0`). 시스템 설정을 바꾸지 않고 일회성으로만 유지하려면 `caffeinate -i ./start.sh`(전원 연결 시에만 유지하려면 `caffeinate -s ./start.sh`)로 실행할 수 있습니다.
+- **Linux**: 서버 환경은 보통 절전이 꺼져 있습니다. 데스크톱 Linux라면 전원 설정에서 자동 절전을 끄거나 `systemd-inhibit --what=idle ./start.sh`로 실행하세요.
+- **Windows (WSL2)**: Windows **전원 및 절전** 설정에서 전원 연결 시 절전 모드를 **안 함**으로 설정해 WSL2가 함께 일시정지되지 않도록 하세요.
 
 ### 새 언어 추가 (i18n)
 

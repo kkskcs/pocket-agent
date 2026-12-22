@@ -51,6 +51,7 @@ cd pocket-agent
 | `./setup.sh` | **First-time setup** (or re-run anytime to reconfigure port, password, or messenger alerts) |
 | `./start.sh` | Start server + tunnel in foreground and show QR code (`Ctrl+C` to stop) |
 | `./start-daemon.sh` | Start server + tunnel in background (same as `./start.sh --daemon`) |
+| `./reload.sh` | Restart only the server while keeping the running Cloudflare tunnel URL intact |
 | `./stop.sh` | Stop background server and tunnel |
 | `./status.sh` | Check server/tunnel status and current URL (add `--qr` to reprint QR code) |
 
@@ -68,7 +69,7 @@ cd pocket-agent
    - **Multi-tab terminal WebSockets**
    - **Local file preview & upload** (`/api/file`, `/api/upload`, bounded to `$HOME` and `UPLOAD_DIR`)
    - **Localhost reverse proxies** (`/<subpath>` → `localhost:3000`, `:8000`, etc., HTTP + WebSocket)
-4. **Background Daemon & Sleep Prevention**: `./start-daemon.sh` runs `server.mjs` (wrapped with `caffeinate -i` on macOS to prevent idle sleep) and `cloudflared` in the background, stores PIDs and logs in `.run/`, optionally sends the new HTTPS URL to your messenger, and is managed anytime via `./status.sh` and `./stop.sh`.
+4. **Background Daemon**: `./start-daemon.sh` runs `server.mjs` and `cloudflared` in the background, stores PIDs and logs in `.run/`, optionally sends the new HTTPS URL to your messenger, and is managed anytime via `./reload.sh`, `./status.sh`, and `./stop.sh`.
 
 ---
 
@@ -190,7 +191,7 @@ To **move to another folder/machine or reinstall cleanly**:
 1. Copy `config/pocket.config` (and `config/proxies.json`, if used) into the new `pocket-agent/config/` folder.
 2. Run `./setup.sh` (keep your existing `config/pocket.config` when prompted) → `./start.sh`. Everything continues right where you left off.
 
-### Automatic URL Notifications (Slack / Discord / Telegram / ntfy / iMessage)
+### Automatic URL Notifications (Slack / Discord / Telegram / ntfy)
 
 Running `./start-daemon.sh` headless? Configure any channel via `./setup.sh` or `config/pocket.config` to receive the new HTTPS URL automatically on startup:
 
@@ -198,7 +199,14 @@ Running `./start-daemon.sh` headless? Configure any channel via `./setup.sh` or 
 - **Discord**: `DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...`
 - **Telegram**: `TELEGRAM_BOT_TOKEN=...` and `TELEGRAM_CHAT_ID=...`
 - **ntfy**: `NTFY_URL=https://ntfy.sh/your-secret-topic` (optional `NTFY_TOKEN`)
-- **macOS iMessage**: `IMESSAGE_TO=you@icloud.com`
+
+### Keeping Your PC Awake (Unattended Access)
+
+Pocket Agent does not override your OS power settings. If your PC enters idle sleep while you are away, the tunnel and active terminal sessions will pause until the machine wakes up.
+
+- **macOS (Recommended)**: In **System Settings → Battery / Energy**, enable **"Prevent automatic sleeping on power adapter when the display is off"** (or run `sudo pmset -c sleep 0` for always-on machines like a Mac mini). For a one-off foreground session without changing system settings, run `caffeinate -i ./start.sh` (or `caffeinate -s ./start.sh` on AC power).
+- **Linux**: Servers typically have sleep disabled already. On desktop Linux, disable automatic suspend in Power Settings or wrap a session with `systemd-inhibit --what=idle ./start.sh`.
+- **Windows (WSL2)**: Set **Power & Sleep** to **Never** while plugged in so Windows does not suspend the WSL2 VM.
 
 ### Adding a Language (i18n)
 
