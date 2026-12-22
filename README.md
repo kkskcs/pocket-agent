@@ -192,9 +192,11 @@ UI strings live in [`public/locales/`](./public/locales/) (`en.json`, `ko.json`)
 
 ## Security
 
-- The server binds only to `127.0.0.1`; external traffic enters only through Cloudflare's HTTPS tunnel.
-- Password checks use `timingSafeEqual`, sessions use HMAC-SHA256 `HttpOnly; SameSite=Strict; Secure` cookies, logins are rate-limited per IP (5 failures per 5 minutes), WebSocket upgrades check `Origin`, and HTML previews run in a sandbox.
-- File previews and uploads verify paths with `realpathSync` and block access outside `$HOME` and `UPLOAD_DIR`.
+- The server binds only to `127.0.0.1` with no inbound ports opened on your home IP. Combined with temporary random Quick Tunnel URLs, the host is not directly exposed to automated internet port scans the way a public DDNS + SSH port is.
+- Traffic between your phone and Cloudflare Edge uses HTTPS/WSS (TLS), and Cloudflare Edge to your PC uses an encrypted outbound tunnel, so intermediate networks such as cafe Wi-Fi or ISPs cannot read passwords, terminal I/O, or files. Because Cloudflare terminates TLS before relaying into the tunnel, use Tailscale or WireGuard with SSH if you require end-to-end encryption without a relay.
+- Password checks use `timingSafeEqual`, sessions use HMAC-SHA256 `HttpOnly; SameSite=Strict; Secure` cookies, logins are rate-limited both per IP (5 failures per 5 minutes) and globally (20 failures per 5 minutes), and WebSocket upgrades check `Origin`.
+- File previews and uploads verify paths with `realpathSync` to stay inside `$HOME` and `UPLOAD_DIR`, and inline HTML/SVG previews send `X-Content-Type-Options: nosniff` and `Content-Security-Policy` sandboxing headers.
+- Reverse proxy requests strip the `pa_session` cookie before forwarding to local upstream servers. Because proxied pages still share the same browser origin as Pocket Agent, only expose local dev servers you trust.
 - Use a strong password and keep `NOTIFY_SEND_PASSWORD=0` on shared channels. If you need a fixed custom domain or SSO/2FA, run `node server.mjs` behind a Cloudflare Named Tunnel with Cloudflare Access.
 
 Requires macOS or Linux/WSL2 with `python3` installed (included by default on macOS and most Linux distributions).

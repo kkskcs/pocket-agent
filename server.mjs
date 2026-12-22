@@ -119,10 +119,12 @@ const STATIC_FILES = new Map([
   ['/icons/icon-512.png', { file: path.join(__dirname, 'public/icons/icon-512.png'), type: 'image/png' }],
 ]);
 
-// Per-IP login rate limiter: max 5 failed attempts per 5 minutes
+// Per-IP and global login rate limiter: max 5 per IP / 20 global failed attempts per 5 minutes
 const loginAttempts = new Map();
 const RATE_LIMIT_MAX = 5;
+const GLOBAL_RATE_LIMIT_MAX = 20;
 const RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000;
+let globalLoginAttempts = { count: 0, firstFailAt: 0 };
 
 function getClientIp(req) {
   const cfIp = req.headers['cf-connecting-ip'];
@@ -136,6 +138,12 @@ function getClientIp(req) {
 
 function isRateLimited(ip) {
   const now = Date.now();
+  if (globalLoginAttempts.count > 0 && now - globalLoginAttempts.firstFailAt > RATE_LIMIT_WINDOW_MS) {
+    globalLoginAttempts = { count: 0, firstFailAt: 0 };
+  }
+  if (globalLoginAttempts.count >= GLOBAL_RATE_LIMIT_MAX) {
+    return true;
+  }
   const entry = loginAttempts.get(ip);
   if (!entry) return false;
   if (now - entry.firstFailAt > RATE_LIMIT_WINDOW_MS) {
@@ -147,6 +155,14 @@ function isRateLimited(ip) {
 
 function recordLoginFailure(ip) {
   const now = Date.now();
+  if (
+    globalLoginAttempts.count === 0 ||
+    now - globalLoginAttempts.firstFailAt > RATE_LIMIT_WINDOW_MS
+  ) {
+    globalLoginAttempts = { count: 1, firstFailAt: now };
+  } else {
+    globalLoginAttempts.count += 1;
+  }
   const entry = loginAttempts.get(ip);
   if (!entry || now - entry.firstFailAt > RATE_LIMIT_WINDOW_MS) {
     loginAttempts.set(ip, { count: 1, firstFailAt: now });
@@ -157,6 +173,7 @@ function recordLoginFailure(ip) {
 
 function clearLoginFailures(ip) {
   loginAttempts.delete(ip);
+  globalLoginAttempts = { count: 0, firstFailAt: 0 };
 }
 
 function sha256(str) {
@@ -211,6 +228,19 @@ function parseCookies(req) {
     out[k] = decodeURIComponent(v);
   }
   return out;
+}
+
+function stripSessionCookie(cookieHeader) {
+  if (typeof cookieHeader !== 'string' || !cookieHeader) return '';
+  return cookieHeader
+    .split(';')
+    .map((part) => part.trim())
+    .filter((part) => {
+      const eq = part.indexOf('=');
+      if (eq <= 0) return Boolean(part);
+      return part.slice(0, eq).trim() !== SESSION_COOKIE_NAME;
+    })
+    .join('; ');
 }
 
 function isAuthenticated(req) {
@@ -906,6 +936,16 @@ function getSessionCandidateCwds(session) {
         const mime = inlineMime || downloadMimeMap[ext] || 'application/octet-stream';
         const dispType = !forceDownload && inlineMime ? 'inline' : 'attachment';
         const dispHeader = `${dispType}; filename*=UTF-8''${encodeURIComponent(path.basename(real))}`;
+        const extraFileHeaders = {
+          'X-Content-Type-Options': 'nosniff',
+        };
+        if (dispType === 'inline') {
+          if (mime.startsWith('text/html')) {
+            extraFileHeaders['Content-Security-Policy'] = 'sandbox allow-scripts';
+          } else if (mime === 'image/svg+xml') {
+            extraFileHeaders['Content-Security-Policy'] = 'sandbox';
+          }
+        }
 
         const rangeHeader = req.headers.range;
         if (rangeHeader && stat.size > 0) {
@@ -921,6 +961,7 @@ function getSessionCandidateCwds(session) {
                 'Content-Length': end - start + 1,
                 'Content-Disposition': dispHeader,
                 'Cache-Control': 'no-store',
+                ...extraFileHeaders,
               });
               fs.createReadStream(real, { start, end }).pipe(res);
               return;
@@ -934,6 +975,7 @@ function getSessionCandidateCwds(session) {
           'Content-Length': stat.size,
           'Content-Disposition': dispHeader,
           'Cache-Control': 'no-store',
+          ...extraFileHeaders,
         });
         fs.createReadStream(real).pipe(res);
         return;
@@ -1050,6 +1092,14 @@ function getSessionCandidateCwds(session) {
 
     const upstreamPath = getUpstreamPath(proxyRule, pathname, url.search);
     const headers = { ...req.headers };
+    if (headers.cookie) {
+      const filteredCookie = stripSessionCookie(headers.cookie);
+      if (filteredCookie) {
+        headers.cookie = filteredCookie;
+      } else {
+        delete headers.cookie;
+      }
+    }
     headers.host = `127.0.0.1:${proxyRule.port}`;
     headers['x-forwarded-for'] = getClientIp(req);
     headers['x-forwarded-proto'] = req.headers['x-forwarded-proto'] || 'http';
@@ -1158,6 +1208,11 @@ server.on('upgrade', (req, socket, head) => {
       const v = req.rawHeaders[i + 1];
       if (k.toLowerCase() === 'host') {
         lines.push(`Host: 127.0.0.1:${proxyRule.port}`);
+      } else if (k.toLowerCase() === 'cookie') {
+        const filteredCookie = stripSessionCookie(v);
+        if (filteredCookie) {
+          lines.push(`${k}: ${filteredCookie}`);
+        }
       } else {
         lines.push(`${k}: ${v}`);
       }

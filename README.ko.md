@@ -192,9 +192,11 @@ Pocket Agent는 호스트 OS의 전원 정책을 임의로 덮어쓰지 않습�
 
 ## 보안
 
-- 서버는 `127.0.0.1`에만 열리며, 외부 요청은 Cloudflare HTTPS 암호화 터널로만 들어옵니다.
-- 비밀번호는 `timingSafeEqual`로 검증하고, 세션은 HMAC-SHA256 서명 쿠키(`HttpOnly; SameSite=Strict; Secure`)를 사용합니다. IP별 로그인 실패 제한(5분당 5회), WebSocket `Origin` 검증, HTML 미리보기 샌드박스를 적용합니다.
-- 파일 미리보기와 업로드는 `realpathSync`로 `$HOME`과 `UPLOAD_DIR` 외부 경로 접근을 차단합니다.
+- 서버는 `127.0.0.1`에만 열리며 집 IP에 인바운드 포트를 열지 않습니다. 임시 랜덤 Quick Tunnel URL과 맞물려 DDNS로 SSH 포트를 직접 열어둘 때처럼 인터넷 자동화 봇의 무작위 포트 스캔에 노출되지 않습니다.
+- 폰과 Cloudflare Edge 구간은 HTTPS/WSS(TLS)로, Cloudflare Edge와 집 PC 구간은 암호화 터널로 보호되어 카페 Wi-Fi나 통신사 같은 중간 네트워크에서는 비밀번호, 터미널 입출력, 전송 파일 내용을 볼 수 없습니다. 다만 Cloudflare Edge가 TLS를 중계하는 구조이므로 중계 없는 종단간 암호화(E2EE)가 필요하면 Tailscale이나 WireGuard와 SSH 조합을 사용하세요.
+- 비밀번호는 `timingSafeEqual`로 검증하고 세션은 HMAC-SHA256 서명 쿠키(`HttpOnly; SameSite=Strict; Secure`)를 사용합니다. 로그인 실패는 IP당 5분 5회 및 전체 5분 20회로 제한하며, WebSocket 업그레이드 시 `Origin`을 검증합니다.
+- 파일 미리보기와 업로드는 `realpathSync`로 `$HOME`과 `UPLOAD_DIR` 외부 경로 접근을 차단하며, 인라인 HTML/SVG 응답에는 `X-Content-Type-Options: nosniff`와 `Content-Security-Policy` 샌드박스 헤더를 붙입니다.
+- 리버스 프록시 요청은 로컬 서버로 전달하기 전에 `pa_session` 쿠키를 제거합니다. 다만 프록시로 띄운 페이지는 브라우저에서 Pocket Agent와 같은 Origin을 공유하므로 신뢰할 수 있는 로컬 개발 서버만 등록하세요.
 - 추측하기 어려운 비밀번호를 사용하고, 공용 채널 알림에서는 `NOTIFY_SEND_PASSWORD=0`을 유지하세요. 고정 도메인이나 SSO/2FA가 필요하면 `node server.mjs` 앞에 Cloudflare Named Tunnel과 Cloudflare Access를 붙여 사용할 수 있습니다.
 
 지원 환경은 `python3`가 설치된 macOS 또는 Linux/WSL2입니다(macOS와 대부분의 Linux 배포판에 기본 포함).
