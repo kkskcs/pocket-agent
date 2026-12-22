@@ -1,9 +1,6 @@
 # Pocket Agent
 
-**Set up in 30 seconds. Scan the QR code on your phone. From next time on, just run `./start.sh`.**
-
-No router port-forwarding. No domain. No VPN. No account signup.
-Control your home PC terminal, local AI coding agents (Claude Code, Codex, Antigravity, etc.), files, and localhost dev servers directly from your phone or tablet.
+Access your local terminal, CLI coding agents (Claude Code, Codex, Antigravity, etc.), files, and localhost dev servers from a phone or tablet without router port-forwarding, a domain, a VPN, or an account.
 
 [한국어 문서 (Korean)](./README.ko.md)
 
@@ -11,22 +8,20 @@ Control your home PC terminal, local AI coding agents (Claude Code, Codex, Antig
   <tr>
     <td align="center">
       <img src="./docs/screenshots/mobile-terminal.png" width="240" alt="Pocket Agent Mobile Terminal" /><br />
-      <sub><b>1. Mobile Terminal &amp; Key Bar</b><br />Multi-session tabs, activity dots, 2-row key bar</sub>
+      <sub>1. Mobile terminal and key bar<br />Multi-session tabs, activity dots, 2-row key bar</sub>
     </td>
     <td align="center">
       <img src="./docs/screenshots/mobile-preview.png" width="240" alt="Pocket Agent In-App File Preview" /><br />
-      <sub><b>2. Tap Any Path → File Preview</b><br />In-app code/text/media viewer &amp; 1-tap Save</sub>
+      <sub>2. In-app file preview<br />Tap a path to view code, text, or media and save</sub>
     </td>
     <td align="center">
       <img src="./docs/screenshots/mobile-proxy.png" width="240" alt="Pocket Agent Reverse Proxy" /><br />
-      <sub><b>3. Localhost Reverse Proxy</b><br />Expose <code>localhost:3000</code> safely under your session</sub>
+      <sub>3. Localhost reverse proxy<br />Open <code>localhost:3000</code> inside the authenticated session</sub>
     </td>
   </tr>
 </table>
 
----
-
-## 30-Second Start (Zero-Config)
+## Quick start
 
 ```bash
 git clone https://github.com/kkskcs/pocket-agent.git
@@ -35,141 +30,126 @@ cd pocket-agent
 ./start.sh
 ```
 
-> **From next time on, just run `./start.sh`.**
-> *(Don't have `git`? Click **Code → Download ZIP** on GitHub, unzip it, open Terminal in that folder, and run `./setup.sh` then `./start.sh`.)*
+If `git` is not installed, download the repository ZIP from GitHub (Code, then Download ZIP), extract it, and run `./setup.sh` and `./start.sh` inside that folder.
 
-1. **`./setup.sh`**: Checks `python3`, `node`, and `cloudflared` (offering an isolated local install inside `./.bin/` with no `sudo`), installs `npm` packages, and creates `config/pocket.config` (just press Enter to accept random password & defaults, or pick a notification channel).
-2. **`./start.sh`**: Launches the server + encrypted Cloudflare HTTPS tunnel and **prints a QR code + password right in your terminal**.
-3. Point your phone camera at the QR code and log in.
-
----
+1. `./setup.sh` checks for `python3`, `node`, and `cloudflared` (offering a local install inside `./.bin/` without `sudo`), runs `npm install`, and writes `config/pocket.config`. Press Enter at the prompts to use defaults and a generated password, or configure a notification channel.
+2. `./start.sh` starts the server and an encrypted Cloudflare HTTPS tunnel, then prints a QR code and the password in your terminal.
+3. Scan the QR code on your phone and sign in. On later runs, start directly with `./start.sh`.
 
 ## Commands
 
-| Command | What it does |
+| Command | Description |
 | --- | --- |
-| `./setup.sh` | **First-time setup** (or re-run anytime to reconfigure port, password, or messenger alerts) |
-| `./start.sh` | Start server + tunnel in foreground and show QR code (`Ctrl+C` to stop) |
-| `./start-daemon.sh` | Start server + tunnel in background (same as `./start.sh --daemon`) |
-| `./reload.sh` | Restart only the server while keeping the running Cloudflare tunnel URL intact |
-| `./stop.sh` | Stop background server and tunnel |
-| `./status.sh` | Check server/tunnel status and current URL (add `--qr` to reprint QR code) |
+| `./setup.sh` | Initial setup, or re-run to change port, password, or notifications |
+| `./start.sh` | Start server and tunnel in the foreground and print a QR code (`Ctrl+C` to stop) |
+| `./start-daemon.sh` | Start server and tunnel in the background (same as `./start.sh --daemon`) |
+| `./reload.sh` | Restart `server.mjs` while keeping the running Cloudflare tunnel URL |
+| `./stop.sh` | Stop the background server and tunnel |
+| `./status.sh` | Show server/tunnel status and current URL (pass `--qr` to reprint the QR code) |
 
----
-
-## How It Works
+## How it works
 
 <p align="center">
   <img src="./docs/architecture.png" width="820" alt="Pocket Agent Architecture" />
 </p>
 
-1. **Outbound Cloudflare Tunnel (No Port-Forwarding, No VPN)**: `cloudflared` opens an *outbound-only* encrypted tunnel from your PC to Cloudflare Edge and issues a temporary `*.trycloudflare.com` HTTPS URL. Because the connection goes outward, it works behind home routers, NAT, CGNAT, and firewalls without opening any ports.
-2. **Real Local PTY (No SSH / `sshd` Needed)**: Instead of requiring an SSH server, SSH keys, or a mobile SSH app, `server.mjs` spawns your real local shell (`zsh` / `bash` / Claude Code / Codex) through `pty_bridge.py` and streams I/O directly over WebSockets (`WSS`) to your phone browser or PWA.
-3. **Single Localhost-Only Gateway (`127.0.0.1`)**: `server.mjs` never binds to `0.0.0.0`. Authenticating once with your `config/pocket.config` password issues an HMAC-SHA256 `HttpOnly` cookie that protects all three capabilities behind one session:
-   - **Multi-tab terminal WebSockets**
-   - **Local file preview & upload** (`/api/file`, `/api/upload`, bounded to `$HOME` and `UPLOAD_DIR`)
-   - **Localhost reverse proxies** (`/<subpath>` → `localhost:3000`, `:8000`, etc., HTTP + WebSocket)
-4. **Background Daemon**: `./start-daemon.sh` runs `server.mjs` and `cloudflared` in the background, stores PIDs and logs in `.run/`, optionally sends the new HTTPS URL to your messenger, and is managed anytime via `./reload.sh`, `./status.sh`, and `./stop.sh`.
+1. Outbound Cloudflare tunnel: `cloudflared` opens an outbound encrypted tunnel to Cloudflare Edge and returns a temporary `*.trycloudflare.com` HTTPS URL. Because traffic originates from inside your network, it works behind home routers, NAT, CGNAT, and firewalls without opening inbound ports.
+2. Local PTY over WebSockets: `server.mjs` spawns your local shell (`zsh`, `bash`, Claude Code, Codex) through `pty_bridge.py` and streams I/O over `WSS` to your phone browser or PWA. You do not need `sshd`, SSH keys, or a separate SSH client.
+3. Localhost-only gateway (`127.0.0.1`): `server.mjs` binds to `127.0.0.1` and never listens on `0.0.0.0`. Signing in with the password from `config/pocket.config` sets an HMAC-SHA256 `HttpOnly` cookie that covers terminal WebSockets, file preview and upload (`/api/file`, `/api/upload`, restricted to `$HOME` and `UPLOAD_DIR`), and localhost reverse proxies (`/<subpath>` to ports like `localhost:3000` or `:8000`, HTTP and WebSocket).
+4. Background daemon: `./start-daemon.sh` runs `server.mjs` and `cloudflared` in the background, writes PIDs and logs to `.run/`, and can send the new HTTPS URL to a configured messenger. Manage it with `./reload.sh`, `./status.sh`, and `./stop.sh`.
 
----
+## Mobile terminal
 
-## Built for Real Mobile Use
+Unlike basic web terminals (`ttyd`, `Wetty`) that forward a desktop terminal as-is, Pocket Agent includes touch controls for phones and tablets:
 
-Most web terminals (`ttyd`, `Wetty`) only expose a bare desktop terminal on a local port. Pocket Agent is built specifically for controlling a PC from an iPhone, iPad, or Android phone:
+- A toggleable 2-row key bar (`Esc`, `Tab`, `Clear`, `Ctrl+W`, `Paste`, `Upload`, `Shift+Enter`, `Enter`, arrow keys, `Home/End`, `PgUp/PgDn`), a dedicated Korean/CJK input bar, and a plain-text selection/copy view. On desktop browsers, you can hide the key bar from the top menu.
+- Per-session activity dots that distinguish tabs with active output from idle ones, plus incremental WebSocket replay when switching back to a tab.
 
-- **Mobile Shortcut Bar & IME**: Toggleable 2-row key bar (`Esc`, `Tab`, `Clear`, `Ctrl+W`, `Paste`, `Upload`, `Shift+Enter`, `Enter`, arrows, `Home/End`, `PgUp/PgDn`) + dedicated Korean/CJK input bar + 1-tap plain-text select/copy view.
-- **Session Activity Dots & Instant Reconnect**: Live indicator dots show at a glance which background tabs are actively streaming output vs. idle, with incremental WebSocket replay when switching back.
+### Installing as a PWA
 
-### Tip: Install as an iOS / Android App (PWA)
-Open the tunnel URL in Safari (iOS) or Chrome (Android) → **Share / Menu → Add to Home Screen** for a full-screen native-app feel.
+Open the tunnel URL in Safari (iOS) or Chrome (Android) and use Share or Menu, then Add to Home Screen, to run it full screen without browser chrome.
 
----
+## Local file preview and transfer
 
-## Instant Local File Access & Phone ↔ PC Transfer
+### Viewing files on your phone
 
-### PC → Phone: Tap Any Path to Preview & Save
-Whenever your terminal or AI coding agent prints a file path, it automatically becomes a **tappable link**—no `scp`, AirDrop, or cloud drive needed.
+File paths printed by your shell or coding agent become tappable links in the terminal, so you can open and save outputs without `scp`, AirDrop, or cloud storage.
 
-#### Supported Path Formats
+#### Supported path formats
+
 | Format | Examples | How it resolves |
 | --- | --- | --- |
-| Absolute path | `/Users/you/project/report.png`, `/tmp/pocket-agent-uploads/IMG_1234.png` | Direct path (must stay inside `$HOME` or `UPLOAD_DIR`) |
+| Absolute path | `/Users/you/project/report.png`, `/tmp/pocket-agent-uploads/IMG_1234.png` | Direct path inside `$HOME` or `UPLOAD_DIR` |
 | Home-relative | `~/Downloads/spec.pdf`, `~/notes/summary.md` | Expanded from `$HOME` |
-| Live shell `cwd` relative | `src/app.tsx`, `config/pocket.config.example`, `README.ko.md`, `.gitignore`, `.run/server.log` | Resolved against your shell's **current `cwd`** (works right after `cd` + `ls`, with fallback to session root) |
-| Line / column suffix | `src/server.ts:42`, `src/app.js:128:15` | Strips `:line:col` and opens the file cleanly |
-| `file://` URL | `file:///Users/you/project/index.html` | Opens the local file path |
+| Live shell `cwd` relative | `src/app.tsx`, `config/pocket.config.example`, `README.ko.md`, `.gitignore`, `.run/server.log` | Resolved against the shell's current `cwd` (works after `cd` and `ls`, falling back to session root) |
+| Line / column suffix | `src/server.ts:42`, `src/app.js:128:15` | Strips `:line:col` before opening |
+| `file://` URL | `file:///Users/you/project/index.html` | Converts to a local file path |
 
-#### How Each File Type Opens
-| File Type | Behavior |
+#### File types
+
+| File type | Behavior |
 | --- | --- |
-| **Images** (`png`, `jpg`, `webp`, `gif`, `svg`, ...) | In-app image viewer + 1-tap **Save** / iOS Share Sheet to Photos |
-| **Video / Audio** (`mp4`, `mov`, `webm`, `mp3`, `wav`, `m4a`, ...) | In-app media player with HTTP `Range` seeking |
-| **PDF / HTML** (`pdf`, `html`, `htm`) | In-app viewer (HTML runs inside a sandbox) |
-| **Any text / code / config / log** (`.ts`, `.py`, `.md`, `.config`, `.example`, `.log`, extensionless `Makefile`, ...) | Opens as UTF-8 text **by default** (up to 512 KB preview) |
-| **Binary files** (`.zip`, `.dmg`, `.sqlite`, executables, or auto-detected binary) | Clean 1-tap download screen |
+| Images (`png`, `jpg`, `webp`, `gif`, `svg`, ...) | In-app viewer with Save and iOS Share Sheet export to Photos |
+| Video / Audio (`mp4`, `mov`, `webm`, `mp3`, `wav`, `m4a`, ...) | In-app media player with HTTP `Range` seeking |
+| PDF / HTML (`pdf`, `html`, `htm`) | In-app viewer (HTML renders inside a sandbox) |
+| Text, code, config, logs (`.ts`, `.py`, `.md`, `.config`, `.example`, `.log`, extensionless `Makefile`, ...) | Opens as UTF-8 text by default (up to 512 KB preview) |
+| Binary files (`.zip`, `.dmg`, `.sqlite`, executables, auto-detected binaries) | Direct download screen |
 
-#### Playbook 1: Inspect AI Harness Outputs on Your Phone
-Ask Claude Code, Codex, or Antigravity to write outputs to a file and print its path:
+#### Example workflow
+
+Ask Claude Code, Codex, or Antigravity to write output to a file and print its path:
 
 ```text
 "Run the benchmark, save a PNG chart to ./out/bench.png, and print the file path."
 "Write a PR review summary to ~/review.md and print the path."
 ```
 
-Tap the printed path in the terminal → inspect the chart or markdown right in-app → tap **Save** to export via the **iOS Share Sheet** without leaving the PWA.
+Tap the path in the terminal to inspect the chart or markdown in the viewer, then tap Save to export it through the iOS Share Sheet without leaving the PWA.
 
-### Phone → PC: Upload & Auto-Insert Path
-Tap the **paperclip (`📎`) icon** (or drag & drop) to upload photos, screenshots, PDFs, or CSVs from your phone. Pocket Agent saves the file to `UPLOAD_DIR` (`/tmp/pocket-agent-uploads`) and **automatically inserts the shell-escaped path into your active terminal or agent prompt**—just type your instruction after it and hit Enter:
+### Uploading files from your phone
 
-- **Fix a mobile UI bug**: Tap `📎` → upload screenshot → type:
+Tap the paperclip button (or drag and drop) to upload photos, screenshots, PDFs, or CSVs. Pocket Agent saves the file under `UPLOAD_DIR` (`/tmp/pocket-agent-uploads`) and inserts the shell-escaped path into the active terminal prompt so you can add an instruction right after it:
+
+- UI bug screenshot:
   ```text
   Fix the overlapping header in /tmp/pocket-agent-uploads/IMG_4821.PNG
   ```
-- **Implement from a spec/mockup**: Tap `📎` → upload PDF or design image → type:
+- Spec or mockup:
   ```text
   Read /tmp/pocket-agent-uploads/api-spec.pdf and generate the TypeScript client
   ```
-- **Full round-trip (Phone → PC → Phone)**:
+- Round-trip upload and preview (tap `./out/sales.png` in the reply to view and save the chart):
   ```text
   Analyze /tmp/pocket-agent-uploads/sales.csv, save a chart to ./out/sales.png, and print the path
   ```
-  *(Then tap `./out/sales.png` in the agent's reply to view and save the chart on your phone.)*
 
----
+## Localhost reverse proxy
 
-## Localhost Reverse Proxy (Preview Local Dev Servers on Mobile)
+To preview a local web app or API (such as `localhost:3000`) from your phone without `ngrok`, port-forwarding, or a second tunnel, expose it as a subpath under your existing login session. Saved routes are stored in `config/proxies.json`.
 
-Building a web app or API on `localhost:3000`? You don't need `ngrok`, router port-forwarding, or a second tunnel. Pocket Agent exposes any local port under a subpath protected by your **existing login session** (routes persist in `config/proxies.json`).
+### Using with a mobile dev loop
 
-### Playbook 1: Mobile Vibe-Coding Loop
-1. In Terminal, tell your agent: `"Start the dev server on port 3000"`.
-2. Tap **Proxy** in the top bar (`/proxies`) → add **Subpath** `/app` → **Localhost Port** `3000` → tap **Add**.
-3. Tap **Open** to launch the built-in full-screen viewer (**Back / Copy URL / Reload**)—works inside the iOS PWA without opening external Safari tabs.
-4. Spot a UI bug on your phone? Take a screenshot → tap **← Back** → tap `📎` in Terminal to upload the screenshot → tell your agent to fix it → tap **Open** on `/app` again to verify.
+1. Tell your agent in the terminal to start the dev server on port 3000.
+2. Open Proxy in the top bar (`/proxies`), enter `/app` for Subpath and `3000` for Localhost Port, and tap Add.
+3. Tap Open to view the app in the built-in full-screen frame (with Back, Copy URL, and Reload controls that stay inside the iOS PWA instead of jumping to Safari).
+4. If you spot a bug, take a screenshot, tap Back, upload the screenshot with the paperclip button in the terminal, ask the agent to fix it, and reopen `/app` to check the result.
 
-### Playbook 2: Access Local APIs & Dev Tools Anywhere
-| Subpath | Local Port | Example Use Case |
+### Example proxy routes
+
+| Subpath | Local port | Example |
 | --- | --- | --- |
 | `/app` | `3000` | Next.js / React / Vite frontend |
 | `/api` | `8000` | FastAPI / Express / Swagger docs |
 | `/storybook` | `6006` | Component library preview |
 | `/db` | `5555` | Prisma Studio / local admin dashboard |
 
-- **Strip Prefix** (checked by default): `/app/users` → `localhost:3000/users` (use for apps/APIs served at `/`). Uncheck it if your app already sets `basePath: '/app'` (`/app/users` → `localhost:3000/app/users`).
+Strip Prefix is enabled by default and forwards `/app/users` to `localhost:3000/users` (for apps served at `/`). Uncheck it if your app already uses `basePath: '/app'` so `/app/users` goes to `localhost:3000/app/users`.
 
----
+## Configuration
 
-## Optional Customization
+The defaults work without manual edits. To change settings later, re-run `./setup.sh` or edit `config/pocket.config` in any text editor (see [`config/pocket.config.example`](./config/pocket.config.example)).
 
-You don't need to touch any config to use Pocket Agent. When you want to customize settings, either run the interactive wizard:
-
-```bash
-./setup.sh
-```
-
-or edit **`config/pocket.config`** directly in Finder / any text editor (see [`config/pocket.config.example`](./config/pocket.config.example)).
-
-### `config/pocket.config` Options
+### Environment variables
 
 | Variable | Default | Description |
 | --- | --- | --- |
@@ -177,53 +157,47 @@ or edit **`config/pocket.config`** directly in Finder / any text editor (see [`c
 | `POCKET_AGENT_PASSWORD` | *(random)* | Login password |
 | `POCKET_AGENT_SESSION_SECRET` | *(random)* | HMAC secret for session cookies |
 | `DEFAULT_CWD` | `$HOME` | Default starting folder for new terminal sessions |
-| `UPLOAD_DIR` | `/tmp/pocket-agent-uploads` | Folder where uploaded photos/files are saved |
-| `NOTIFY_SEND_PASSWORD` | `0` | Set `1` to also include the password in messenger alerts |
+| `UPLOAD_DIR` | `/tmp/pocket-agent-uploads` | Folder where uploaded files are saved |
+| `NOTIFY_SEND_PASSWORD` | `0` | Set to `1` to include the password in startup notifications |
 
-### Reinstalling, Moving, or Backing Up
+### Backup and migration
 
-Pocket Agent stores all of your local settings inside the **`config/`** directory (both files are git-ignored so they are never committed by accident):
+Local state lives in two git-ignored files inside `config/`:
 
-- **`config/pocket.config`** *(required)*: Holds your `PORT`, `POCKET_AGENT_PASSWORD`, `POCKET_AGENT_SESSION_SECRET` (keeps existing browser logins valid), `DEFAULT_CWD`, `UPLOAD_DIR`, and notification webhooks/tokens.
-- **`config/proxies.json`** *(optional)*: Holds your saved Reverse Proxy routes if you added any in `/proxies`.
+- `config/pocket.config` (required): stores `PORT`, `POCKET_AGENT_PASSWORD`, `POCKET_AGENT_SESSION_SECRET` (preserving this keeps existing browser sessions signed in), `DEFAULT_CWD`, `UPLOAD_DIR`, and notification credentials.
+- `config/proxies.json` (optional): stores reverse proxy routes added in `/proxies`.
 
-To **move to another folder/machine or reinstall cleanly**:
-1. Copy `config/pocket.config` (and `config/proxies.json`, if used) into the new `pocket-agent/config/` folder.
-2. Run `./setup.sh` (keep your existing `config/pocket.config` when prompted) → `./start.sh`. Everything continues right where you left off.
+To move to another directory or machine, copy `config/pocket.config` (and `config/proxies.json` if present) into the new `pocket-agent/config/` directory, run `./setup.sh` (keeping the existing config when prompted), and run `./start.sh`.
 
-### Automatic URL Notifications (Slack / Discord / Telegram / ntfy)
+### Startup URL notifications
 
-Running `./start-daemon.sh` headless? Configure any channel via `./setup.sh` or `config/pocket.config` to receive the new HTTPS URL automatically on startup:
+When running `./start-daemon.sh` headless, configure any of these channels via `./setup.sh` or `config/pocket.config` to receive the new HTTPS URL on startup:
 
-- **Slack**: `SLACK_WEBHOOK_URL=https://hooks.slack.com/services/...` (or `SLACK_BOT_TOKEN` + `SLACK_CHANNEL`)
-- **Discord**: `DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...`
-- **Telegram**: `TELEGRAM_BOT_TOKEN=...` and `TELEGRAM_CHAT_ID=...`
-- **ntfy**: `NTFY_URL=https://ntfy.sh/your-secret-topic` (optional `NTFY_TOKEN`)
+- Slack: `SLACK_WEBHOOK_URL=https://hooks.slack.com/services/...` (or `SLACK_BOT_TOKEN` and `SLACK_CHANNEL`)
+- Discord: `DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...`
+- Telegram: `TELEGRAM_BOT_TOKEN=...` and `TELEGRAM_CHAT_ID=...`
+- ntfy: `NTFY_URL=https://ntfy.sh/your-secret-topic` (optional `NTFY_TOKEN`)
 
-### Keeping Your PC Awake (Unattended Access)
+### Keeping the host awake
 
-Pocket Agent does not override your OS power settings. If your PC enters idle sleep while you are away, the tunnel and active terminal sessions will pause until the machine wakes up.
+Pocket Agent does not override OS power settings. If your machine enters idle sleep while you are away, the tunnel and active terminal sessions pause until the machine wakes up.
 
-- **macOS (Recommended)**: In **System Settings → Battery / Energy**, enable **"Prevent automatic sleeping on power adapter when the display is off"** (or run `sudo pmset -c sleep 0` for always-on machines like a Mac mini). For a one-off foreground session without changing system settings, run `caffeinate -i ./start.sh` (or `caffeinate -s ./start.sh` on AC power).
-- **Linux**: Servers typically have sleep disabled already. On desktop Linux, disable automatic suspend in Power Settings or wrap a session with `systemd-inhibit --what=idle ./start.sh`.
-- **Windows (WSL2)**: Set **Power & Sleep** to **Never** while plugged in so Windows does not suspend the WSL2 VM.
+- macOS: In System Settings, go to Battery or Energy and enable "Prevent automatic sleeping on power adapter when the display is off" (or run `sudo pmset -c sleep 0` on an always-on host like a Mac mini). For a one-off foreground run without changing system settings, use `caffeinate -i ./start.sh` (or `caffeinate -s ./start.sh` on AC power).
+- Linux: Headless servers usually have sleep disabled. On desktop Linux, disable auto-suspend in Power Settings or wrap a run with `systemd-inhibit --what=idle ./start.sh`.
+- Windows (WSL2): Set Power and Sleep to Never when plugged in so Windows does not suspend the WSL2 VM.
 
-### Adding a Language (i18n)
+### Adding a language
 
-UI strings live in [`public/locales/`](./public/locales/) (`en.json`, `ko.json`). Copy `en.json` to `public/locales/<code>.json` (e.g., `ja.json`), set `"_meta": { "name": "日本語" }`, and reload—it appears automatically in **Settings (`⚙`) → Language**.
+UI strings live in [`public/locales/`](./public/locales/) (`en.json`, `ko.json`). Copy `en.json` to `public/locales/<code>.json` (for example `ja.json`), set `"_meta": { "name": "日本語" }`, and reload. The new language appears under Settings, then Language.
 
----
+## Security
 
-## Security Overview
+- The server binds only to `127.0.0.1`; external traffic enters only through Cloudflare's HTTPS tunnel.
+- Password checks use `timingSafeEqual`, sessions use HMAC-SHA256 `HttpOnly; SameSite=Strict; Secure` cookies, logins are rate-limited per IP (5 failures per 5 minutes), WebSocket upgrades check `Origin`, and HTML previews run in a sandbox.
+- File previews and uploads verify paths with `realpathSync` and block access outside `$HOME` and `UPLOAD_DIR`.
+- Use a strong password and keep `NOTIFY_SEND_PASSWORD=0` on shared channels. If you need a fixed custom domain or SSO/2FA, run `node server.mjs` behind a Cloudflare Named Tunnel with Cloudflare Access.
 
-- **Localhost-only server**: Binds strictly to `127.0.0.1`; external traffic enters only through Cloudflare's encrypted HTTPS tunnel.
-- **Hardened auth**: `timingSafeEqual` password verification, HMAC-SHA256 `HttpOnly; SameSite=Strict; Secure` cookies, per-IP login rate limiting (5 failures / 5 min), WebSocket `Origin` checks, and sandboxed HTML previews.
-- **Path boundaries**: File previews and uploads enforce `realpathSync` checks restricted to `$HOME` and `UPLOAD_DIR`.
-- **Best practices**: Keep a strong password, leave `NOTIFY_SEND_PASSWORD=0` on shared channels, and if you want a permanent custom domain or SSO/2FA, run `node server.mjs` behind a **Cloudflare Named Tunnel + Cloudflare Access**.
-
-*(Requirements note: macOS or Linux/WSL2 with `python3` installed—pre-installed on macOS and almost all Linux distros.)*
-
----
+Requires macOS or Linux/WSL2 with `python3` installed (included by default on macOS and most Linux distributions).
 
 ## License
 
