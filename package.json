@@ -8,6 +8,7 @@
     "start": "node server.mjs",
     "tunnel": "./start.sh",
     "daemon": "./start-daemon.sh",
+    "reload": "./reload.sh",
     "stop": "./stop.sh",
     "status": "./status.sh"
   },
