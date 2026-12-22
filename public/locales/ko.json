@@ -20,6 +20,7 @@
   "session.start": "세션 시작",
   "session.parentDir": ".. (상위 폴더)",
   "session.emptyDir": "하위 폴더가 없습니다",
+  "session.readyToast": "{title} · 대기 중",
   "settings.title": "설정",
   "settings.close": "닫기",
   "settings.language": "언어",

@@ -20,6 +20,7 @@
   "session.start": "Start Session",
   "session.parentDir": ".. (Parent)",
   "session.emptyDir": "No subdirectories",
+  "session.readyToast": "{title} · Ready",
   "settings.title": "Settings",
   "settings.close": "Close",
   "settings.language": "Language",

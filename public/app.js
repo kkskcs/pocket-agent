@@ -24,6 +24,8 @@ const terminalContainer = document.getElementById('terminal-container');
 const termScrollbar = document.getElementById('term-scrollbar');
 const termScrollbarThumb = document.getElementById('term-scrollbar-thumb');
 const imePreview = document.getElementById('ime-preview');
+const sessionToastStack = document.getElementById('session-toast-stack');
+const sessionToasts = new Map();
 
 const imeForm = document.getElementById('ime-form');
 const imeInput = document.getElementById('ime-input');
@@ -1118,6 +1120,7 @@ function createSessionView(id) {
 }
 
 function disposeSessionView(id) {
+  dismissSessionToast(id);
   const ctx = sessionViews.get(id);
   if (!ctx) return;
   sessionViews.delete(id);
@@ -1249,6 +1252,57 @@ function syncSessionDotUI(id, busy, unread) {
   });
 }
 
+function dismissSessionToast(id) {
+  const entry = sessionToasts.get(id);
+  if (!entry) return;
+  sessionToasts.delete(id);
+  if (entry.timer) clearTimeout(entry.timer);
+  entry.el.classList.add('hiding');
+  setTimeout(() => {
+    entry.el.remove();
+  }, 200);
+}
+
+function showSessionReadyToast(id) {
+  if (!sessionToastStack || id === activeSessionId) return;
+  const session = sessions.find((s) => s.id === id);
+  if (!session) return;
+
+  const existing = sessionToasts.get(id);
+  if (existing) {
+    if (existing.timer) clearTimeout(existing.timer);
+    existing.el.remove();
+    sessionToasts.delete(id);
+  }
+
+  while (sessionToasts.size >= 3) {
+    const oldestKey = sessionToasts.keys().next().value;
+    if (!oldestKey) break;
+    dismissSessionToast(oldestKey);
+  }
+
+  const toast = document.createElement('button');
+  toast.type = 'button';
+  toast.className = 'session-toast';
+
+  const dot = document.createElement('span');
+  dot.className = 'session-toast-dot';
+
+  const text = document.createElement('span');
+  text.className = 'session-toast-text';
+  text.textContent = tr('session.readyToast', { title: session.title });
+
+  toast.append(dot, text);
+  toast.addEventListener('click', () => {
+    dismissSessionToast(id);
+    attachSession(id);
+  });
+
+  sessionToastStack.appendChild(toast);
+  const timer = setTimeout(() => dismissSessionToast(id), 4000);
+  sessionToasts.set(id, { el: toast, timer });
+}
+
 function markSessionOutput(ctx) {
   if (!ctx) return;
   if (ctx.id !== activeSessionId) {
@@ -1264,6 +1318,7 @@ function markSessionOutput(ctx) {
     ctx.isBusy = false;
     if (ctx.id !== activeSessionId) {
       ctx.hasUnread = true;
+      showSessionReadyToast(ctx.id);
     }
     syncSessionDotUI(ctx.id, false, ctx.hasUnread);
   }, 2500);
@@ -1389,6 +1444,7 @@ if (termScrollbar) {
 function attachSession(id) {
   resetComposition();
   flushHangul(getActiveCtx());
+  dismissSessionToast(id);
   activeSessionId = id;
   let ctx = sessionViews.get(id);
   if (!ctx) {

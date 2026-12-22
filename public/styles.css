@@ -1288,9 +1288,69 @@ body.proxies-body {
   opacity: 1;
 }
 
-.tab-item .tab-dot.busy,
-.session-dot.busy {
+.tab-item:not(.active) .tab-dot.busy,
+.session-dot:not(.active).busy {
   animation: tab-dot-pulse 0.9s ease-in-out infinite;
+}
+
+.session-toast-stack {
+  position: absolute;
+  right: 22px;
+  bottom: 10px;
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  pointer-events: none;
+  max-width: calc(100% - 36px);
+}
+
+.app-view.helper-open .session-toast-stack {
+  bottom: 62px;
+}
+
+.session-toast {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  background: rgba(22, 27, 34, 0.92);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.2;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.session-toast:hover {
+  border-color: rgba(245, 158, 11, 0.8);
+}
+
+.session-toast.hiding {
+  opacity: 0;
+  transform: translateY(4px);
+}
+
+.session-toast-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f59e0b;
+  flex-shrink: 0;
+}
+
+.session-toast-text {
+  max-width: 240px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 #toggle-bar-btn.active,
