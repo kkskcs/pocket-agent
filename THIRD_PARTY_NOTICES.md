@@ -76,3 +76,14 @@ The built-in color presets in `public/themes.js` use color values from the [iTer
 | `tomorrow-night` | Tomorrow Night | [chriskempson/tomorrow-theme](https://github.com/chriskempson/tomorrow-theme) | MIT |
 
 The retro presets `amber`, `matrix`, `phosphor-blue`, `sakura`, `sunset`, and `ocean2` come from [obsidian-vault-terminal](https://github.com/kkskcs/obsidian-vault-terminal) (MIT License).
+
+## Not bundled (downloaded on demand)
+
+Fonts are not shipped in this repository. When you select a downloadable font in Settings, the server fetches the font files from the upstream repositories below into `config/fonts/`. Each font stays under its own license.
+
+- Nerd Fonts patched fonts (Fira Code, CaskaydiaCove, Iosevka, Terminess, Fantasque Sans Mono: SIL OFL 1.1; JetBrains Mono, Meslo LG S: Apache 2.0; Hack, Victor Mono: MIT; 3270: BSD 3-Clause / CC-BY-SA): https://github.com/ryanoasis/nerd-fonts
+- IBM Plex Mono, Noto Sans Mono, BIZ UDGothic, Noto Sans Arabic (SIL OFL 1.1): https://github.com/google/fonts
+- Noto Sans Mono CJK SC / TC (SIL OFL 1.1): https://github.com/notofonts/noto-cjk
+- Geist Mono (SIL OFL 1.1): https://github.com/vercel/geist-font
+- D2Coding (SIL OFL 1.1): https://github.com/naver/d2codingfont
+- Galmuri11 (SIL OFL 1.1): https://github.com/quiple/galmuri

@@ -413,6 +413,344 @@ function getUpstreamPath(rule, pathname, search) {
   return pathname + search;
 }
 
+// Downloadable fonts store (hosted on-demand from config/fonts/)
+const FONTS_DIR = process.env.FONTS_DIR || path.join(__dirname, 'config', 'fonts');
+const MAX_FONT_FILE_BYTES = 25 * 1024 * 1024;
+const DOWNLOADABLE_FONTS = [
+  {
+    id: 'jetbrains-mono-nf',
+    label: 'JetBrains Mono Nerd Font',
+    fontFamily: 'JetBrainsMono Nerd Font Mono',
+    description: 'JetBrains Mono with Nerd Font icons and ligatures',
+    files: [
+      {
+        weight: '400',
+        filename: 'JetBrainsMonoNerdFontMono-Regular.ttf',
+        url: 'https://raw.githubusercontent.com/ryanoasis/nerd-fonts/v3.3.0/patched-fonts/JetBrainsMono/Ligatures/Regular/JetBrainsMonoNerdFontMono-Regular.ttf',
+      },
+      {
+        weight: '700',
+        filename: 'JetBrainsMonoNerdFontMono-Bold.ttf',
+        url: 'https://raw.githubusercontent.com/ryanoasis/nerd-fonts/v3.3.0/patched-fonts/JetBrainsMono/Ligatures/Bold/JetBrainsMonoNerdFontMono-Bold.ttf',
+      },
+    ],
+  },
+  {
+    id: 'fira-code-nf',
+    label: 'Fira Code Nerd Font',
+    fontFamily: 'FiraCode Nerd Font Mono',
+    description: 'Fira Code with Nerd Font icons',
+    files: [
+      {
+        weight: '400',
+        filename: 'FiraCodeNerdFontMono-Regular.ttf',
+        url: 'https://raw.githubusercontent.com/ryanoasis/nerd-fonts/v3.3.0/patched-fonts/FiraCode/Regular/FiraCodeNerdFontMono-Regular.ttf',
+      },
+      {
+        weight: '700',
+        filename: 'FiraCodeNerdFontMono-Bold.ttf',
+        url: 'https://raw.githubusercontent.com/ryanoasis/nerd-fonts/v3.3.0/patched-fonts/FiraCode/Bold/FiraCodeNerdFontMono-Bold.ttf',
+      },
+    ],
+  },
+  {
+    id: 'cascadia-code-nf',
+    label: 'CaskaydiaCove Nerd Font (Cascadia)',
+    fontFamily: 'CaskaydiaCove Nerd Font Mono',
+    description: 'Cascadia Code with Nerd Font icons',
+    files: [
+      {
+        weight: '400',
+        filename: 'CaskaydiaCoveNerdFontMono-Regular.ttf',
+        url: 'https://raw.githubusercontent.com/ryanoasis/nerd-fonts/v3.3.0/patched-fonts/CascadiaCode/Regular/CaskaydiaCoveNerdFontMono-Regular.ttf',
+      },
+      {
+        weight: '700',
+        filename: 'CaskaydiaCoveNerdFontMono-Bold.ttf',
+        url: 'https://raw.githubusercontent.com/ryanoasis/nerd-fonts/v3.3.0/patched-fonts/CascadiaCode/Bold/CaskaydiaCoveNerdFontMono-Bold.ttf',
+      },
+    ],
+  },
+  {
+    id: 'meslo-lgs-nf',
+    label: 'MesloLGS Nerd Font',
+    fontFamily: 'MesloLGS Nerd Font Mono',
+    description: 'MesloLGS with Nerd Font icons (Powerlevel10k / Starship)',
+    files: [
+      {
+        weight: '400',
+        filename: 'MesloLGSNerdFontMono-Regular.ttf',
+        url: 'https://raw.githubusercontent.com/ryanoasis/nerd-fonts/v3.3.0/patched-fonts/Meslo/S/Regular/MesloLGSNerdFontMono-Regular.ttf',
+      },
+      {
+        weight: '700',
+        filename: 'MesloLGSNerdFontMono-Bold.ttf',
+        url: 'https://raw.githubusercontent.com/ryanoasis/nerd-fonts/v3.3.0/patched-fonts/Meslo/S/Bold/MesloLGSNerdFontMono-Bold.ttf',
+      },
+    ],
+  },
+  {
+    id: 'hack-nf',
+    label: 'Hack Nerd Font',
+    fontFamily: 'Hack Nerd Font Mono',
+    description: 'Hack with Nerd Font icons',
+    files: [
+      {
+        weight: '400',
+        filename: 'HackNerdFontMono-Regular.ttf',
+        url: 'https://raw.githubusercontent.com/ryanoasis/nerd-fonts/v3.3.0/patched-fonts/Hack/Regular/HackNerdFontMono-Regular.ttf',
+      },
+      {
+        weight: '700',
+        filename: 'HackNerdFontMono-Bold.ttf',
+        url: 'https://raw.githubusercontent.com/ryanoasis/nerd-fonts/v3.3.0/patched-fonts/Hack/Bold/HackNerdFontMono-Bold.ttf',
+      },
+    ],
+  },
+  {
+    id: 'ibm-plex-mono',
+    label: 'IBM Plex Mono',
+    fontFamily: 'IBM Plex Mono',
+    description: 'IBM Plex Mono (Regular & Bold)',
+    files: [
+      {
+        weight: '400',
+        filename: 'IBMPlexMono-Regular.ttf',
+        url: 'https://raw.githubusercontent.com/google/fonts/main/ofl/ibmplexmono/IBMPlexMono-Regular.ttf',
+      },
+      {
+        weight: '700',
+        filename: 'IBMPlexMono-Bold.ttf',
+        url: 'https://raw.githubusercontent.com/google/fonts/main/ofl/ibmplexmono/IBMPlexMono-Bold.ttf',
+      },
+    ],
+  },
+  {
+    id: 'd2coding',
+    label: 'D2Coding (Korean)',
+    fontFamily: 'D2Coding',
+    description: 'NAVER D2Coding monospace for Korean & English',
+    files: [
+      {
+        weight: '400',
+        filename: 'D2Coding.woff',
+        url: 'https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_three@1.0/D2Coding.woff',
+      },
+    ],
+  },
+  {
+    id: 'iosevka-nf',
+    label: 'Iosevka Nerd Font',
+    fontFamily: 'Iosevka Nerd Font Mono',
+    description: 'Narrow monospace (fits more columns on mobile)',
+    files: [
+      {
+        weight: '400',
+        filename: 'IosevkaNerdFontMono-Regular.ttf',
+        url: 'https://raw.githubusercontent.com/ryanoasis/nerd-fonts/v3.3.0/patched-fonts/Iosevka/IosevkaNerdFontMono-Regular.ttf',
+      },
+      {
+        weight: '700',
+        filename: 'IosevkaNerdFontMono-Bold.ttf',
+        url: 'https://raw.githubusercontent.com/ryanoasis/nerd-fonts/v3.3.0/patched-fonts/Iosevka/IosevkaNerdFontMono-Bold.ttf',
+      },
+    ],
+  },
+  {
+    id: 'victor-mono-nf',
+    label: 'Victor Mono Nerd Font',
+    fontFamily: 'VictorMono Nerd Font Mono',
+    description: 'Crisp narrow monospace with Nerd Font icons',
+    files: [
+      {
+        weight: '400',
+        filename: 'VictorMonoNerdFontMono-Regular.ttf',
+        url: 'https://raw.githubusercontent.com/ryanoasis/nerd-fonts/v3.3.0/patched-fonts/VictorMono/Regular/VictorMonoNerdFontMono-Regular.ttf',
+      },
+      {
+        weight: '700',
+        filename: 'VictorMonoNerdFontMono-Bold.ttf',
+        url: 'https://raw.githubusercontent.com/ryanoasis/nerd-fonts/v3.3.0/patched-fonts/VictorMono/Bold/VictorMonoNerdFontMono-Bold.ttf',
+      },
+    ],
+  },
+  {
+    id: 'geist-mono',
+    label: 'Geist Mono',
+    fontFamily: 'Geist Mono',
+    description: 'Vercel Geist Mono developer font',
+    files: [
+      {
+        weight: '400',
+        filename: 'GeistMono-Regular.woff2',
+        url: 'https://raw.githubusercontent.com/vercel/geist-font/main/packages/next/dist/fonts/geist-mono/GeistMono-Regular.woff2',
+      },
+      {
+        weight: '700',
+        filename: 'GeistMono-Bold.woff2',
+        url: 'https://raw.githubusercontent.com/vercel/geist-font/main/packages/next/dist/fonts/geist-mono/GeistMono-Bold.woff2',
+      },
+    ],
+  },
+  {
+    id: '3270-nf',
+    label: '3270 Nerd Font (Retro)',
+    fontFamily: '3270 Nerd Font Mono',
+    description: 'IBM 3270 mainframe terminal font',
+    files: [
+      {
+        weight: '400',
+        filename: '3270NerdFontMono-Regular.ttf',
+        url: 'https://raw.githubusercontent.com/ryanoasis/nerd-fonts/v3.3.0/patched-fonts/3270/Regular/3270NerdFontMono-Regular.ttf',
+      },
+    ],
+  },
+  {
+    id: 'terminess-nf',
+    label: 'Terminess Nerd Font (Pixel)',
+    fontFamily: 'Terminess Nerd Font Mono',
+    description: 'Classic Terminus bitmap-style terminal font',
+    files: [
+      {
+        weight: '400',
+        filename: 'TerminessNerdFontMono-Regular.ttf',
+        url: 'https://raw.githubusercontent.com/ryanoasis/nerd-fonts/v3.3.0/patched-fonts/Terminus/TerminessNerdFontMono-Regular.ttf',
+      },
+      {
+        weight: '700',
+        filename: 'TerminessNerdFontMono-Bold.ttf',
+        url: 'https://raw.githubusercontent.com/ryanoasis/nerd-fonts/v3.3.0/patched-fonts/Terminus/TerminessNerdFontMono-Bold.ttf',
+      },
+    ],
+  },
+  {
+    id: 'fantasque-sans-mono-nf',
+    label: 'Fantasque Sans Mono NF',
+    fontFamily: 'FantasqueSansM Nerd Font Mono',
+    description: 'Playful curved monospace with Nerd Font icons',
+    files: [
+      {
+        weight: '400',
+        filename: 'FantasqueSansMNerdFontMono-Regular.ttf',
+        url: 'https://raw.githubusercontent.com/ryanoasis/nerd-fonts/v3.3.0/patched-fonts/FantasqueSansMono/Regular/FantasqueSansMNerdFontMono-Regular.ttf',
+      },
+      {
+        weight: '700',
+        filename: 'FantasqueSansMNerdFontMono-Bold.ttf',
+        url: 'https://raw.githubusercontent.com/ryanoasis/nerd-fonts/v3.3.0/patched-fonts/FantasqueSansMono/Bold/FantasqueSansMNerdFontMono-Bold.ttf',
+      },
+    ],
+  },
+  {
+    id: 'galmuri11',
+    label: 'Galmuri11 (Korean Pixel)',
+    fontFamily: 'Galmuri11',
+    description: 'Retro Korean pixel font (pairs well with Terminess / 3270)',
+    files: [
+      {
+        weight: '400',
+        filename: 'Galmuri11.woff2',
+        url: 'https://raw.githubusercontent.com/quiple/galmuri/main/dist/Galmuri11.woff2',
+      },
+      {
+        weight: '700',
+        filename: 'Galmuri11-Bold.woff2',
+        url: 'https://raw.githubusercontent.com/quiple/galmuri/main/dist/Galmuri11-Bold.woff2',
+      },
+    ],
+  },
+  {
+    id: 'noto-sans-mono',
+    label: 'Noto Sans Mono',
+    fontFamily: 'Noto Sans Mono',
+    description: 'Google Noto Sans Mono (Latin, Cyrillic, Greek, Vietnamese)',
+    files: [
+      {
+        weight: '400 700',
+        filename: 'NotoSansMono-Variable.ttf',
+        url: 'https://raw.githubusercontent.com/google/fonts/main/ofl/notosansmono/NotoSansMono%5Bwdth%2Cwght%5D.ttf',
+      },
+    ],
+  },
+  {
+    id: 'biz-udgothic',
+    label: 'BIZ UDGothic (Japanese)',
+    fontFamily: 'BIZ UDGothic',
+    description: 'Morisawa BIZ UDGothic monospace for Japanese',
+    files: [
+      {
+        weight: '400',
+        filename: 'BIZUDGothic-Regular.ttf',
+        url: 'https://raw.githubusercontent.com/google/fonts/main/ofl/bizudgothic/BIZUDGothic-Regular.ttf',
+      },
+      {
+        weight: '700',
+        filename: 'BIZUDGothic-Bold.ttf',
+        url: 'https://raw.githubusercontent.com/google/fonts/main/ofl/bizudgothic/BIZUDGothic-Bold.ttf',
+      },
+    ],
+  },
+  {
+    id: 'noto-sans-mono-cjk-sc',
+    label: 'Noto Sans Mono CJK SC (Chinese)',
+    fontFamily: 'Noto Sans Mono CJK SC',
+    description: 'Simplified Chinese CJK monospace (~16 MB)',
+    files: [
+      {
+        weight: '400',
+        filename: 'NotoSansMonoCJKsc-Regular.otf',
+        url: 'https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/Mono/NotoSansMonoCJKsc-Regular.otf',
+      },
+    ],
+  },
+  {
+    id: 'noto-sans-mono-cjk-tc',
+    label: 'Noto Sans Mono CJK TC (Chinese)',
+    fontFamily: 'Noto Sans Mono CJK TC',
+    description: 'Traditional Chinese CJK monospace (~16 MB)',
+    files: [
+      {
+        weight: '400',
+        filename: 'NotoSansMonoCJKtc-Regular.otf',
+        url: 'https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/Mono/NotoSansMonoCJKtc-Regular.otf',
+      },
+    ],
+  },
+  {
+    id: 'noto-sans-arabic',
+    label: 'Noto Sans Arabic',
+    fontFamily: 'Noto Sans Arabic',
+    description: 'Google Noto Sans Arabic fallback font',
+    files: [
+      {
+        weight: '400 700',
+        filename: 'NotoSansArabic-Variable.ttf',
+        url: 'https://raw.githubusercontent.com/google/fonts/main/ofl/notosansarabic/NotoSansArabic%5Bwdth%2Cwght%5D.ttf',
+      },
+    ],
+  },
+];
+
+function getFontById(id) {
+  return DOWNLOADABLE_FONTS.find((f) => f.id === id) || null;
+}
+
+function isFontDownloaded(font) {
+  const dir = path.join(FONTS_DIR, font.id);
+  return font.files.every((file) => fs.existsSync(path.join(dir, file.filename)));
+}
+
+function serializeFont(font) {
+  return {
+    id: font.id,
+    label: font.label,
+    fontFamily: font.fontFamily,
+    description: font.description,
+    downloaded: isFontDownloaded(font),
+    files: font.files.map((f) => ({ weight: f.weight, filename: f.filename })),
+  };
+}
+
 loadProxies();
 
 // Session store
@@ -1066,6 +1404,94 @@ function getSessionCandidateCwds(session) {
       proxies.splice(idx, 1);
       saveProxies();
       return sendJson(res, 200, { ok: true });
+    }
+
+    if (req.method === 'GET' && pathname === '/api/fonts') {
+      return sendJson(res, 200, {
+        fonts: DOWNLOADABLE_FONTS.map(serializeFont),
+      });
+    }
+
+    const downloadFontMatch = pathname.match(/^\/api\/fonts\/([a-z0-9-]+)\/download$/);
+    if (req.method === 'POST' && downloadFontMatch) {
+      const font = getFontById(downloadFontMatch[1]);
+      if (!font) {
+        return sendJson(res, 404, { error: 'Font not found' });
+      }
+      const dir = path.join(FONTS_DIR, font.id);
+      try {
+        fs.mkdirSync(dir, { recursive: true });
+        for (const file of font.files) {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 60000);
+          let resp;
+          try {
+            resp = await fetch(file.url, { signal: controller.signal });
+          } finally {
+            clearTimeout(timer);
+          }
+          if (!resp.ok) {
+            throw new Error(`Failed to fetch ${file.filename} (HTTP ${resp.status})`);
+          }
+          const ab = await resp.arrayBuffer();
+          if (ab.byteLength > MAX_FONT_FILE_BYTES) {
+            throw new Error(`Font file too large: ${file.filename}`);
+          }
+          fs.writeFileSync(path.join(dir, file.filename), Buffer.from(ab));
+        }
+        return sendJson(res, 200, { ok: true, font: serializeFont(font) });
+      } catch (err) {
+        try {
+          fs.rmSync(dir, { recursive: true, force: true });
+        } catch {}
+        return sendJson(res, 502, { error: err?.message || 'Font download failed' });
+      }
+    }
+
+    const deleteFontMatch = pathname.match(/^\/api\/fonts\/([a-z0-9-]+)$/);
+    if (req.method === 'DELETE' && deleteFontMatch) {
+      const font = getFontById(deleteFontMatch[1]);
+      if (!font) {
+        return sendJson(res, 404, { error: 'Font not found' });
+      }
+      try {
+        fs.rmSync(path.join(FONTS_DIR, font.id), { recursive: true, force: true });
+      } catch {}
+      return sendJson(res, 200, { ok: true, font: serializeFont(font) });
+    }
+
+    const serveFontMatch = pathname.match(/^\/api\/fonts\/([a-z0-9-]+)\/([^/]+)$/);
+    if (req.method === 'GET' && serveFontMatch) {
+      const font = getFontById(serveFontMatch[1]);
+      if (!font) {
+        return sendJson(res, 404, { error: 'Font not found' });
+      }
+      const allowedFile = font.files.find((f) => f.filename === serveFontMatch[2]);
+      if (!allowedFile) {
+        return sendJson(res, 404, { error: 'Font file not found' });
+      }
+      const filePath = path.join(FONTS_DIR, font.id, allowedFile.filename);
+      if (!fs.existsSync(filePath)) {
+        return sendJson(res, 404, { error: 'Font file not downloaded' });
+      }
+      const stat = fs.statSync(filePath);
+      const ext = path.extname(allowedFile.filename).toLowerCase();
+      const fontMime =
+        ext === '.woff2'
+          ? 'font/woff2'
+          : ext === '.woff'
+            ? 'font/woff'
+            : ext === '.otf'
+              ? 'font/otf'
+              : 'font/ttf';
+      res.writeHead(200, {
+        'Content-Type': fontMime,
+        'Content-Length': stat.size,
+        'Cache-Control': 'public, max-age=31536000, immutable',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      fs.createReadStream(filePath).pipe(res);
+      return;
     }
 
     return sendJson(res, 404, { error: 'Not found' });

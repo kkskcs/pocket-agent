@@ -583,17 +583,26 @@ async function openLocalFile(rawPath, sessionId) {
   fileViewerFallback?.classList.remove('hidden');
 }
 
-const FONT_PRESETS = {
-  'jb-d2': '"JetBrains Mono", "D2Coding", Menlo, monospace',
-  'jbnf-d2': '"JetBrainsMono NF", "D2Coding", Menlo, monospace',
-  'd2': '"D2Coding", Menlo, monospace',
-  'menlo': 'Menlo, Monaco, "Courier New", monospace',
-};
+const SYSTEM_MONO_STACK = 'ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace';
+
+let availableFonts = [];
+const loadedFontFaces = new Set();
+let fontStatusTimer = null;
+let isDownloadingFont = false;
+
+function isValidFontPreset(val) {
+  return typeof val === 'string' && (val === 'system' || val.startsWith('dl:'));
+}
+
+function isValidFallbackFont(val) {
+  return typeof val === 'string' && (val === 'none' || val.startsWith('dl:'));
+}
 
 function getDefaultTermPrefs() {
   return {
     theme: 'github-dark',
-    fontPreset: 'jb-d2',
+    fontPreset: 'system',
+    fallbackFont: 'none',
     fontSize: window.innerWidth <= 640 ? 11 : 14,
     lineHeight: 1.1,
   };
@@ -607,7 +616,8 @@ function loadTermPrefs() {
       const themes = window.TERMINAL_THEMES || {};
       return {
         theme: raw.theme && themes[raw.theme] ? raw.theme : def.theme,
-        fontPreset: FONT_PRESETS[raw.fontPreset] ? raw.fontPreset : def.fontPreset,
+        fontPreset: isValidFontPreset(raw.fontPreset) ? raw.fontPreset : def.fontPreset,
+        fallbackFont: isValidFallbackFont(raw.fallbackFont) ? raw.fallbackFont : def.fallbackFont,
         fontSize: Math.max(10, Math.min(22, Number(raw.fontSize) || def.fontSize)),
         lineHeight: Math.max(1.0, Math.min(1.5, Number(raw.lineHeight) || def.lineHeight)),
       };
@@ -624,8 +634,48 @@ function saveTermPrefs() {
   } catch {}
 }
 
+function getDownloadedFontFamily(prefVal) {
+  if (typeof prefVal !== 'string' || !prefVal.startsWith('dl:')) return '';
+  const id = prefVal.slice(3);
+  const font = availableFonts.find((f) => f.id === id && f.downloaded);
+  return font ? font.fontFamily : '';
+}
+
 function getFontFamily() {
-  return FONT_PRESETS[termPrefs.fontPreset] || FONT_PRESETS['jb-d2'];
+  const primary = getDownloadedFontFamily(termPrefs.fontPreset);
+  const fallback = getDownloadedFontFamily(termPrefs.fallbackFont);
+  if (primary && fallback && primary !== fallback) {
+    return `"${primary}", "${fallback}", ${SYSTEM_MONO_STACK}`;
+  }
+  if (primary) {
+    return `"${primary}", ${SYSTEM_MONO_STACK}`;
+  }
+  if (fallback) {
+    return `ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", "${fallback}", monospace`;
+  }
+  return SYSTEM_MONO_STACK;
+}
+
+async function ensureDownloadedFontLoaded(fontId) {
+  if (!fontId || loadedFontFaces.has(fontId)) return true;
+  const font = availableFonts.find((f) => f.id === fontId && f.downloaded);
+  if (!font || typeof FontFace === 'undefined' || !document.fonts) return false;
+  try {
+    for (const file of font.files) {
+      const face = new FontFace(
+        font.fontFamily,
+        `url("/api/fonts/${encodeURIComponent(font.id)}/${encodeURIComponent(file.filename)}")`,
+        { weight: file.weight, style: 'normal' }
+      );
+      const loaded = await face.load();
+      document.fonts.add(loaded);
+    }
+    loadedFontFaces.add(fontId);
+    await document.fonts.ready;
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function getTerminalTheme() {
@@ -648,6 +698,12 @@ function applyTerminalWrapTheme() {
 applyTerminalWrapTheme();
 
 async function applyTermPrefs() {
+  if (typeof termPrefs.fontPreset === 'string' && termPrefs.fontPreset.startsWith('dl:')) {
+    await ensureDownloadedFontLoaded(termPrefs.fontPreset.slice(3));
+  }
+  if (typeof termPrefs.fallbackFont === 'string' && termPrefs.fallbackFont.startsWith('dl:')) {
+    await ensureDownloadedFontLoaded(termPrefs.fallbackFont.slice(3));
+  }
   const family = getFontFamily();
   const theme = getTerminalTheme();
   applyTerminalWrapTheme();
@@ -1051,6 +1107,8 @@ function createSessionView(id) {
     hangul: new HangulCombiner(),
     isBusy: false,
     hasUnread: false,
+    hadBackgroundOutput: false,
+    leftAt: 0,
   };
 
   term.onData((data) => {
@@ -1173,6 +1231,7 @@ function showLogin() {
 function showApp() {
   loginView.classList.add('hidden');
   appView.classList.remove('hidden');
+  fetchAvailableFonts().then(() => applyTermPrefs());
   loadSessions();
 }
 
@@ -1252,6 +1311,15 @@ function syncSessionDotUI(id, busy, unread) {
   });
 }
 
+function updateSessionToastOffset() {
+  if (!sessionToastStack) return;
+  const helperH =
+    helperBar && !helperBar.classList.contains('hidden')
+      ? helperBar.offsetHeight || 52
+      : 0;
+  sessionToastStack.style.bottom = `${helperH + 96}px`;
+}
+
 function dismissSessionToast(id) {
   const entry = sessionToasts.get(id);
   if (!entry) return;
@@ -1298,14 +1366,19 @@ function showSessionReadyToast(id) {
     attachSession(id);
   });
 
+  updateSessionToastOffset();
   sessionToastStack.appendChild(toast);
-  const timer = setTimeout(() => dismissSessionToast(id), 4000);
+  const timer = setTimeout(() => dismissSessionToast(id), 10000);
   sessionToasts.set(id, { el: toast, timer });
 }
 
 function markSessionOutput(ctx) {
   if (!ctx) return;
   if (ctx.id !== activeSessionId) {
+    if (Date.now() - (ctx.leftAt || 0) <= 400 && !ctx.hadBackgroundOutput) {
+      return;
+    }
+    ctx.hadBackgroundOutput = true;
     ctx.hasUnread = false;
   }
   if (!ctx.isBusy) {
@@ -1316,7 +1389,7 @@ function markSessionOutput(ctx) {
   ctx.idleTimer = setTimeout(() => {
     ctx.idleTimer = null;
     ctx.isBusy = false;
-    if (ctx.id !== activeSessionId) {
+    if (ctx.id !== activeSessionId && ctx.hadBackgroundOutput) {
       ctx.hasUnread = true;
       showSessionReadyToast(ctx.id);
     }
@@ -1443,7 +1516,12 @@ if (termScrollbar) {
 
 function attachSession(id) {
   resetComposition();
-  flushHangul(getActiveCtx());
+  const prevCtx = getActiveCtx();
+  flushHangul(prevCtx);
+  if (prevCtx && prevCtx.id !== id) {
+    prevCtx.leftAt = Date.now();
+    prevCtx.hadBackgroundOutput = false;
+  }
   dismissSessionToast(id);
   activeSessionId = id;
   let ctx = sessionViews.get(id);
@@ -1451,6 +1529,8 @@ function attachSession(id) {
     ctx = createSessionView(id);
   }
   ctx.hasUnread = false;
+  ctx.hadBackgroundOutput = false;
+  ctx.leftAt = 0;
   for (const [vid, view] of sessionViews) {
     view.el.classList.toggle('hidden', vid !== id);
   }
@@ -1478,6 +1558,10 @@ const doneSettingsBtn = document.getElementById('done-settings-btn');
 const resetSettingsBtn = document.getElementById('reset-settings-btn');
 const themeSelect = document.getElementById('theme-select');
 const fontFamilySelect = document.getElementById('font-family-select');
+const deleteFontBtn = document.getElementById('delete-font-btn');
+const fallbackFontSelect = document.getElementById('fallback-font-select');
+const deleteFallbackFontBtn = document.getElementById('delete-fallback-font-btn');
+const fontStatusMsg = document.getElementById('font-status-msg');
 const fontSizeVal = document.getElementById('font-size-val');
 const lineHeightVal = document.getElementById('line-height-val');
 
@@ -1507,15 +1591,108 @@ function renderThemeSelect() {
 
 renderThemeSelect();
 
+function setFontStatus(text, isError = false, autoHideMs = 0) {
+  if (!fontStatusMsg) return;
+  if (fontStatusTimer) {
+    clearTimeout(fontStatusTimer);
+    fontStatusTimer = null;
+  }
+  if (!text) {
+    fontStatusMsg.textContent = '';
+    fontStatusMsg.classList.add('hidden');
+    fontStatusMsg.classList.remove('error');
+    return;
+  }
+  fontStatusMsg.textContent = text;
+  fontStatusMsg.classList.toggle('error', Boolean(isError));
+  fontStatusMsg.classList.remove('hidden');
+  if (autoHideMs > 0) {
+    fontStatusTimer = setTimeout(() => {
+      setFontStatus('');
+    }, autoHideMs);
+  }
+}
+
+function populateFontDropdown(selectEl, defaultVal, defaultLabel, currentPref, deleteBtnEl) {
+  if (!selectEl) return;
+  selectEl.innerHTML = '';
+
+  const defOpt = document.createElement('option');
+  defOpt.value = defaultVal;
+  defOpt.textContent = defaultLabel;
+  selectEl.appendChild(defOpt);
+
+  if (availableFonts.length > 0) {
+    const dlGroup = document.createElement('optgroup');
+    dlGroup.label = tr('settings.fontGroupDownloadable');
+    for (const font of availableFonts) {
+      const opt = document.createElement('option');
+      opt.value = `dl:${font.id}`;
+      opt.textContent = font.downloaded
+        ? font.label
+        : `${font.label} (${tr('settings.fontDownloadNeeded')})`;
+      dlGroup.appendChild(opt);
+    }
+    selectEl.appendChild(dlGroup);
+  }
+
+  const validValues = new Set([defaultVal, ...availableFonts.map((f) => `dl:${f.id}`)]);
+  if (!isDownloadingFont) {
+    selectEl.value = validValues.has(currentPref) ? currentPref : defaultVal;
+  }
+
+  if (deleteBtnEl) {
+    const activeDlId =
+      typeof currentPref === 'string' && currentPref.startsWith('dl:')
+        ? currentPref.slice(3)
+        : '';
+    const isActiveDownloaded = Boolean(
+      !isDownloadingFont &&
+      activeDlId &&
+      availableFonts.some((f) => f.id === activeDlId && f.downloaded)
+    );
+    deleteBtnEl.classList.toggle('hidden', !isActiveDownloaded);
+  }
+}
+
+function renderFontSelect() {
+  populateFontDropdown(
+    fontFamilySelect,
+    'system',
+    tr('settings.fontSystem'),
+    termPrefs.fontPreset,
+    deleteFontBtn
+  );
+  populateFontDropdown(
+    fallbackFontSelect,
+    'none',
+    tr('settings.fallbackNone'),
+    termPrefs.fallbackFont,
+    deleteFallbackFontBtn
+  );
+}
+
+async function fetchAvailableFonts() {
+  try {
+    const data = await api('/api/fonts');
+    availableFonts = Array.isArray(data.fonts) ? data.fonts : [];
+    renderFontSelect();
+  } catch {}
+}
+
+renderFontSelect();
+
 function syncSettingsUI() {
   if (themeSelect) themeSelect.value = termPrefs.theme;
-  if (fontFamilySelect) fontFamilySelect.value = termPrefs.fontPreset;
+  renderFontSelect();
   if (fontSizeVal) fontSizeVal.textContent = `${termPrefs.fontSize}px`;
   if (lineHeightVal) lineHeightVal.textContent = termPrefs.lineHeight.toFixed(2);
 }
 
 settingsBtn?.addEventListener('click', () => {
+  setFontStatus('');
   syncSettingsUI();
+  fetchAvailableFonts();
   settingsDialog?.showModal();
 });
 closeSettingsBtn?.addEventListener('click', () => settingsDialog?.close());
@@ -1527,11 +1704,66 @@ themeSelect?.addEventListener('change', () => {
   applyTermPrefs();
 });
 
-fontFamilySelect?.addEventListener('change', () => {
-  termPrefs.fontPreset = fontFamilySelect.value;
+async function handleFontSelectionChange(selectEl, prefKey) {
+  if (!selectEl) return;
+  const nextVal = selectEl.value;
+  if (nextVal.startsWith('dl:')) {
+    const id = nextVal.slice(3);
+    const font = availableFonts.find((f) => f.id === id);
+    if (font && !font.downloaded) {
+      const prevPreset = termPrefs[prefKey];
+      isDownloadingFont = true;
+      if (fontFamilySelect) fontFamilySelect.disabled = true;
+      if (fallbackFontSelect) fallbackFontSelect.disabled = true;
+      deleteFontBtn?.classList.add('hidden');
+      deleteFallbackFontBtn?.classList.add('hidden');
+      setFontStatus(tr('settings.fontDownloadingName', { name: font.label }));
+      try {
+        await api(`/api/fonts/${encodeURIComponent(id)}/download`, { method: 'POST' });
+        await fetchAvailableFonts();
+        termPrefs[prefKey] = nextVal;
+        saveTermPrefs();
+        await applyTermPrefs();
+        setFontStatus(tr('settings.fontApplied'), false, 1500);
+      } catch (err) {
+        selectEl.value = prevPreset;
+        setFontStatus(tr('settings.fontDownloadFailed', { msg: err?.message || 'Error' }), true);
+      } finally {
+        isDownloadingFont = false;
+        if (fontFamilySelect) fontFamilySelect.disabled = false;
+        if (fallbackFontSelect) fallbackFontSelect.disabled = false;
+        syncSettingsUI();
+      }
+      return;
+    }
+  }
+  setFontStatus('');
+  termPrefs[prefKey] = nextVal;
   saveTermPrefs();
+  syncSettingsUI();
   applyTermPrefs();
-});
+}
+
+async function handleFontDelete(prefKey) {
+  const cur = termPrefs[prefKey];
+  if (typeof cur !== 'string' || !cur.startsWith('dl:')) return;
+  const id = cur.slice(3);
+  try {
+    await api(`/api/fonts/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    loadedFontFaces.delete(id);
+    if (termPrefs.fontPreset === `dl:${id}`) termPrefs.fontPreset = 'system';
+    if (termPrefs.fallbackFont === `dl:${id}`) termPrefs.fallbackFont = 'none';
+    saveTermPrefs();
+    setFontStatus('');
+    await fetchAvailableFonts();
+    await applyTermPrefs();
+  } catch {}
+}
+
+fontFamilySelect?.addEventListener('change', () => handleFontSelectionChange(fontFamilySelect, 'fontPreset'));
+fallbackFontSelect?.addEventListener('change', () => handleFontSelectionChange(fallbackFontSelect, 'fallbackFont'));
+deleteFontBtn?.addEventListener('click', () => handleFontDelete('fontPreset'));
+deleteFallbackFontBtn?.addEventListener('click', () => handleFontDelete('fallbackFont'));
 
 document.getElementById('font-size-dec')?.addEventListener('click', () => {
   termPrefs.fontSize = Math.max(10, termPrefs.fontSize - 1);
@@ -1625,7 +1857,13 @@ toggleBarBtn.addEventListener('click', () => {
   const isOpen = !helperBar.classList.contains('hidden');
   appView.classList.toggle('helper-open', isOpen);
   toggleBarBtn.classList.toggle('active', isOpen);
+  updateSessionToastOffset();
 });
+
+if (typeof ResizeObserver !== 'undefined' && helperBar) {
+  new ResizeObserver(() => updateSessionToastOffset()).observe(helperBar);
+}
+updateSessionToastOffset();
 
 let shortcutsVisible = localStorage.getItem('pa_shortcuts_visible') !== '0';
 function applyShortcutsVisibility(visible) {
@@ -2106,6 +2344,7 @@ async function initI18nUI() {
   if (!window.i18n) return;
   await window.i18n.init();
   renderThemeSelect();
+  renderFontSelect();
   if (!langSelect) return;
   const locales = await window.i18n.getAvailableLocales();
   langSelect.innerHTML = '';
@@ -2124,6 +2363,7 @@ async function initI18nUI() {
     await window.i18n.setLang(langSelect.value);
     if (autoOpt) autoOpt.textContent = tr('settings.languageAuto');
     renderThemeSelect();
+    renderFontSelect();
   });
 }
 initI18nUI();
