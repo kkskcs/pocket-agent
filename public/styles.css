@@ -10,6 +10,9 @@
   --accent-hover: #2563eb;
   --danger: #f85149;
   --ok: #3fb950;
+  --accent-text: #ffffff;
+  --surface-overlay: rgba(22, 27, 34, 0.92);
+  --bg-overlay: rgba(13, 17, 23, 0.85);
 }
 
 * {
@@ -117,7 +120,7 @@ input:focus {
 .btn-primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--accent-text, #fff);
   font-weight: 600;
 }
 
@@ -385,7 +388,7 @@ input:focus {
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  background: #0b0e14;
+  background: var(--bg);
 }
 
 .terminal-container {
@@ -806,7 +809,7 @@ body.proxies-body {
   z-index: 20;
   padding: 4px 10px;
   border-radius: 6px;
-  background: rgba(22, 27, 34, 0.92);
+  background: var(--surface-overlay);
   border: 1px solid var(--accent);
   color: var(--text);
   font-size: 0.9rem;
@@ -924,7 +927,7 @@ body.proxies-body {
   place-items: center;
   border: 2px dashed var(--accent);
   border-radius: 12px;
-  background: rgba(13, 17, 23, 0.85);
+  background: var(--bg-overlay);
   color: var(--text);
   font-size: 1rem;
   font-weight: 600;
@@ -985,7 +988,7 @@ body.proxies-body {
   min-height: 0;
   max-height: 68dvh;
   overflow: auto;
-  background: #0b0e14;
+  background: var(--bg);
   color: var(--text);
   padding: 12px;
   border-radius: 8px;
@@ -1129,7 +1132,7 @@ body.proxies-body {
   min-height: 0;
   max-height: 68dvh;
   overflow: auto;
-  background: #0b0e14;
+  background: var(--bg);
   color: var(--text);
   padding: 12px;
   border-radius: 8px;
@@ -1302,7 +1305,7 @@ body.proxies-body {
   padding: 8px 12px;
   border-radius: 6px;
   border: 1px solid rgba(245, 158, 11, 0.45);
-  background: rgba(22, 27, 34, 0.92);
+  background: var(--surface-overlay);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   color: var(--text);

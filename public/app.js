@@ -687,15 +687,113 @@ function getTerminalTheme() {
   };
 }
 
-function applyTerminalWrapTheme() {
-  if (!terminalWrap) return;
+function parseHexColor(hex) {
+  if (typeof hex !== 'string') return null;
+  let s = hex.trim().replace(/^#/, '');
+  if (s.length === 3) {
+    s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2];
+  }
+  if (!/^[0-9a-fA-F]{6}$/.test(s)) return null;
+  return {
+    r: parseInt(s.slice(0, 2), 16),
+    g: parseInt(s.slice(2, 4), 16),
+    b: parseInt(s.slice(4, 6), 16),
+  };
+}
+
+function rgbToHex({ r, g, b }) {
+  const clamp = (n) => Math.max(0, Math.min(255, Math.round(n)));
+  return (
+    '#' +
+    [clamp(r), clamp(g), clamp(b)]
+      .map((v) => v.toString(16).padStart(2, '0'))
+      .join('')
+  );
+}
+
+function mixRgb(a, b, t) {
+  return {
+    r: a.r + (b.r - a.r) * t,
+    g: a.g + (b.g - a.g) * t,
+    b: a.b + (b.b - a.b) * t,
+  };
+}
+
+function relativeLuminance({ r, g, b }) {
+  const toLinear = (c) => {
+    const v = c / 255;
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+}
+
+function computeUiPalette(theme) {
+  const bg = parseHexColor(theme?.background) || { r: 13, g: 17, b: 23 };
+  const fg = parseHexColor(theme?.foreground) || { r: 230, g: 237, b: 243 };
+  const accent =
+    parseHexColor(theme?.blue) ||
+    parseHexColor(theme?.cursor) ||
+    { r: 59, g: 130, b: 246 };
+
+  const isLight = relativeLuminance(bg) > 0.4;
+  const white = { r: 255, g: 255, b: 255 };
+  const black = { r: 0, g: 0, b: 0 };
+
+  const surface = isLight ? mixRgb(bg, black, 0.05) : mixRgb(bg, white, 0.045);
+  const surface2 = isLight ? mixRgb(bg, black, 0.1) : mixRgb(bg, white, 0.09);
+  const border = isLight ? mixRgb(bg, black, 0.18) : mixRgb(bg, white, 0.16);
+  const muted = mixRgb(fg, bg, 0.42);
+  const accentHover = isLight ? mixRgb(accent, black, 0.14) : mixRgb(accent, black, 0.16);
+  const accentText = relativeLuminance(accent) > 0.42 ? '#111827' : '#ffffff';
+
+  return {
+    isLight,
+    bg: rgbToHex(bg),
+    surface: rgbToHex(surface),
+    surface2: rgbToHex(surface2),
+    border: rgbToHex(border),
+    text: rgbToHex(fg),
+    muted: rgbToHex(muted),
+    accent: rgbToHex(accent),
+    accentHover: rgbToHex(accentHover),
+    accentText,
+    danger: theme?.red || '#f85149',
+    ok: theme?.green || '#3fb950',
+    surfaceOverlay: `rgba(${Math.round(surface.r)}, ${Math.round(surface.g)}, ${Math.round(surface.b)}, 0.92)`,
+    bgOverlay: `rgba(${Math.round(bg.r)}, ${Math.round(bg.g)}, ${Math.round(bg.b)}, 0.85)`,
+  };
+}
+
+function applyUiTheme() {
   const theme = getTerminalTheme();
-  if (theme.background) {
+  const palette = computeUiPalette(theme);
+  const rootStyle = document.documentElement.style;
+
+  rootStyle.colorScheme = palette.isLight ? 'light' : 'dark';
+  rootStyle.setProperty('--bg', palette.bg);
+  rootStyle.setProperty('--surface', palette.surface);
+  rootStyle.setProperty('--surface-2', palette.surface2);
+  rootStyle.setProperty('--border', palette.border);
+  rootStyle.setProperty('--text', palette.text);
+  rootStyle.setProperty('--muted', palette.muted);
+  rootStyle.setProperty('--accent', palette.accent);
+  rootStyle.setProperty('--accent-hover', palette.accentHover);
+  rootStyle.setProperty('--accent-text', palette.accentText);
+  rootStyle.setProperty('--danger', palette.danger);
+  rootStyle.setProperty('--ok', palette.ok);
+  rootStyle.setProperty('--surface-overlay', palette.surfaceOverlay);
+  rootStyle.setProperty('--bg-overlay', palette.bgOverlay);
+
+  if (terminalWrap && theme.background) {
     terminalWrap.style.background = theme.background;
+  }
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) {
+    metaTheme.setAttribute('content', palette.surface);
   }
 }
 
-applyTerminalWrapTheme();
+applyUiTheme();
 
 async function applyTermPrefs() {
   if (typeof termPrefs.fontPreset === 'string' && termPrefs.fontPreset.startsWith('dl:')) {
@@ -706,7 +804,7 @@ async function applyTermPrefs() {
   }
   const family = getFontFamily();
   const theme = getTerminalTheme();
-  applyTerminalWrapTheme();
+  applyUiTheme();
   if (document.fonts && document.fonts.load) {
     try {
       await Promise.race([
