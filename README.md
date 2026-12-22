@@ -32,20 +32,33 @@ cd pocket-agent
 
 If `git` is not installed, download the repository ZIP from GitHub (Code, then Download ZIP), extract it, and run `./setup.sh` and `./start.sh` inside that folder.
 
-1. `./setup.sh` checks for `python3`, `node`, and `cloudflared` (offering a local install inside `./.bin/` without `sudo`), runs `npm install`, and writes `config/pocket.config`. Press Enter at the prompts to use defaults and a generated password, or configure a notification channel.
+On Windows PowerShell, if running `.ps1` scripts is blocked by the default execution policy (especially after extracting a downloaded ZIP), run setup without changing system policy:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\setup.ps1
+```
+
+Or allow local scripts once for your user so `.\setup.ps1` and `.\start.ps1` run directly:
+
+```powershell
+Unblock-File *.ps1
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+```
+
+1. `./setup.sh` (or `.\setup.ps1` on Windows) checks for `python3`, `node`, and `cloudflared` (plus `pywinpty` on Windows). If any are missing, it offers an isolated local install inside `./.bin/` with no `sudo` or admin required. It then runs `npm install` and writes `config/pocket.config`. Press Enter at the prompts to use defaults and a generated password, or configure a notification channel.
 2. `./start.sh` starts the server and an encrypted Cloudflare HTTPS tunnel, then prints a QR code and the password in your terminal.
 3. Scan the QR code on your phone and sign in. On later runs, start directly with `./start.sh`.
 
 ## Commands
 
-| Command | Description |
-| --- | --- |
-| `./setup.sh` | Initial setup, or re-run to change port, password, or notifications |
-| `./start.sh` | Start server and tunnel in the foreground and print a QR code (`Ctrl+C` to stop) |
-| `./start-daemon.sh` | Start server and tunnel in the background (same as `./start.sh --daemon`) |
-| `./reload.sh` | Restart `server.mjs` while keeping the running Cloudflare tunnel URL |
-| `./stop.sh` | Stop the background server and tunnel |
-| `./status.sh` | Show server/tunnel status and current URL (pass `--qr` to reprint the QR code) |
+| macOS / Linux / WSL2 | Windows (PowerShell) | Description |
+| --- | --- | --- |
+| `./setup.sh` | `.\setup.ps1` | Initial setup, or re-run to change port, password, or notifications |
+| `./start.sh` | `.\start.ps1` | Start server and tunnel in the foreground and print a QR code (`Ctrl+C` to stop) |
+| `./start-daemon.sh` | `.\start-daemon.ps1` | Start server and tunnel in the background (`--daemon` / `-Daemon`) |
+| `./reload.sh` | `.\reload.ps1` | Restart `server.mjs` while keeping the running Cloudflare tunnel URL |
+| `./stop.sh` | `.\stop.ps1` | Stop the background server and tunnel |
+| `./status.sh` | `.\status.ps1` | Show server/tunnel status and current URL (pass `--qr` / `-Qr` to reprint the QR code) |
 
 ## How it works
 
@@ -54,7 +67,7 @@ If `git` is not installed, download the repository ZIP from GitHub (Code, then D
 </p>
 
 1. Outbound Cloudflare tunnel: `cloudflared` opens an outbound encrypted tunnel to Cloudflare Edge and returns a temporary `*.trycloudflare.com` HTTPS URL. Because traffic originates from inside your network, it works behind home routers, NAT, CGNAT, and firewalls without opening inbound ports.
-2. Local PTY over WebSockets: `server.mjs` spawns your local shell (`zsh`, `bash`, Claude Code, Codex) through `pty_bridge.py` and streams I/O over `WSS` to your phone browser or PWA. You do not need `sshd`, SSH keys, or a separate SSH client.
+2. Local PTY over WebSockets: `server.mjs` spawns your local shell (`zsh`, `bash`, `pwsh`, `powershell`, Claude Code, Codex) through `pty/pty_helper.py` and streams I/O over `WSS` to your phone browser or PWA. You do not need `sshd`, SSH keys, or a separate SSH client.
 3. Localhost-only gateway (`127.0.0.1`): `server.mjs` binds to `127.0.0.1` and never listens on `0.0.0.0`. Signing in with the password from `config/pocket.config` sets an HMAC-SHA256 `HttpOnly` cookie that covers terminal WebSockets, file preview and upload (`/api/file`, `/api/upload`, restricted to `$HOME` and `UPLOAD_DIR`), and localhost reverse proxies (`/<subpath>` to ports like `localhost:3000` or `:8000`, HTTP and WebSocket).
 4. Background daemon: `./start-daemon.sh` runs `server.mjs` and `cloudflared` in the background, writes PIDs and logs to `.run/`, and can send the new HTTPS URL to a configured messenger. Manage it with `./reload.sh`, `./status.sh`, and `./stop.sh`.
 
@@ -199,7 +212,7 @@ UI strings live in [`public/locales/`](./public/locales/) (`en.json`, `ko.json`)
 - Reverse proxy requests strip the `pa_session` cookie before forwarding to local upstream servers. Because proxied pages still share the same browser origin as Pocket Agent, only expose local dev servers you trust.
 - Use a strong password and keep `NOTIFY_SEND_PASSWORD=0` on shared channels. If you need a fixed custom domain or SSO/2FA, run `node server.mjs` behind a Cloudflare Named Tunnel with Cloudflare Access.
 
-Requires macOS or Linux/WSL2 with `python3` installed (included by default on macOS and most Linux distributions).
+Requires macOS, Linux/WSL2, or Windows. `./setup.sh` and `.\setup.ps1` install missing dependencies locally into `./.bin/` when needed.
 
 ## License
 

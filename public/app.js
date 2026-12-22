@@ -224,7 +224,7 @@ function flushHangul(ctx) {
 }
 
 const FILE_PATH_REGEX =
-  /(?:file:\/\/\/[^\s)"'<>]+|(?<![:/\w.-])\/[a-zA-Z0-9._-]+(?:\/[^\s)"'<>]+)+|~\/[^\s)"'<>]+|(?<![:/\w.-])(?:\.\.?\/)?\.?[a-zA-Z0-9_-][a-zA-Z0-9._-]*(?:\/[a-zA-Z0-9._-]+)+(?::\d+(?::\d+)?)?|(?<![:/\w.-])(?:\.?[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\.[a-zA-Z][a-zA-Z0-9]{0,15}|\.[a-zA-Z][a-zA-Z0-9._-]{1,30})(?::\d+(?::\d+)?)?(?![\w./-]))/g;
+  /(?:file:\/\/\/[^\s)"'<>]+|[a-zA-Z]:\\[^\s)"'<>]+|(?<![:/\w.-])\/[a-zA-Z0-9._-]+(?:\/[^\s)"'<>]+)+|~\/[^\s)"'<>]+|(?<![:/\w.-])(?:\.\.?\/)?\.?[a-zA-Z0-9_-][a-zA-Z0-9._-]*(?:\/[a-zA-Z0-9._-]+)+(?::\d+(?::\d+)?)?|(?<![:/\w.-])(?:\.?[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\.[a-zA-Z][a-zA-Z0-9]{0,15}|\.[a-zA-Z][a-zA-Z0-9._-]{1,30})(?::\d+(?::\d+)?)?(?![\w./-]))/g;
 
 function isHardPathContinuation(prevLine, nextLine) {
   if (!prevLine || !nextLine) return false;
@@ -2261,6 +2261,16 @@ window.addEventListener(
 
 // Drag & Drop (files, folders, URLs) + Clipboard Image Paste
 function shellQuote(p) {
+  const active = sessions.find((s) => s.id === activeSessionId);
+  if (active?.platform === 'win32') {
+    const shell = String(active.shell || '').toLowerCase();
+    if (shell === 'cmd' || shell === 'cmd.exe') {
+      if (!/[ \t&|<>^()%!"]/.test(p)) return p;
+      return `"${p.replace(/"/g, '""')}"`;
+    }
+    if (/^[a-zA-Z0-9_.:\\/-]+$/.test(p)) return p;
+    return `'${p.replace(/'/g, "''")}'`;
+  }
   if (/^[a-zA-Z0-9_./-]+$/.test(p)) return p;
   return `'${p.replace(/'/g, "'\\''")}'`;
 }

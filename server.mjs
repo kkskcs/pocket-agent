@@ -36,14 +36,18 @@ function loadEnvFile(filePath) {
 
 loadEnvFile(path.join(__dirname, 'config', 'pocket.config'));
 
-const RAW_UPLOAD_DIR = process.env.UPLOAD_DIR || '/tmp/pocket-agent-uploads';
+const DEFAULT_UPLOAD_DIR =
+  process.platform === 'win32'
+    ? path.join(os.tmpdir(), 'pocket-agent-uploads')
+    : '/tmp/pocket-agent-uploads';
+const RAW_UPLOAD_DIR = process.env.UPLOAD_DIR || DEFAULT_UPLOAD_DIR;
 const UPLOAD_BASE_DIR = path.resolve(
   RAW_UPLOAD_DIR.startsWith('~') ? path.join(HOME_DIR, RAW_UPLOAD_DIR.slice(1)) : RAW_UPLOAD_DIR
 );
 
 const PORT = Number(process.env.PORT || 3789);
 const HOST = '127.0.0.1';
-const SHELL_BIN = process.env.SHELL || '/bin/zsh';
+const IS_WIN = process.platform === 'win32';
 const MAX_HISTORY_BYTES = 64 * 1024;
 const MAX_REPLAY_CHARS = 32 * 1024;
 const SESSION_COOKIE_NAME = 'pa_session';
@@ -297,8 +301,18 @@ function readJsonBody(req, maxBytes = 64 * 1024) {
   });
 }
 
+function isWithinDir(realPath, baseDir) {
+  if (!baseDir) return false;
+  if (IS_WIN) {
+    const rp = realPath.toLowerCase();
+    const bd = baseDir.toLowerCase();
+    return rp === bd || rp.startsWith(bd + path.sep);
+  }
+  return realPath === baseDir || realPath.startsWith(baseDir + path.sep);
+}
+
 function isWithinHome(realPath) {
-  return realPath === HOME_DIR || realPath.startsWith(HOME_DIR + path.sep);
+  return isWithinDir(realPath, HOME_DIR);
 }
 
 function resolveSafeDir(requestedPath) {
@@ -765,6 +779,8 @@ function serializeSession(s) {
     status: s.status,
     createdAt: s.createdAt,
     exitCode: s.exitCode,
+    platform: process.platform,
+    shell: s.shellName || '',
   };
 }
 
@@ -803,37 +819,131 @@ function broadcast(session, payload) {
   }
 }
 
+let cachedPythonBin = null;
+
+function resolvePythonBin() {
+  if (cachedPythonBin) return cachedPythonBin;
+  const envPy = process.env.POCKET_AGENT_PYTHON;
+  if (envPy) {
+    cachedPythonBin = envPy;
+    return cachedPythonBin;
+  }
+  const localCandidates = IS_WIN
+    ? [
+        path.join(__dirname, '.bin', 'venv', 'Scripts', 'python.exe'),
+        path.join(__dirname, '.bin', 'python', 'python.exe'),
+      ]
+    : [path.join(__dirname, '.bin', 'python', 'bin', 'python3')];
+  for (const cand of localCandidates) {
+    if (fs.existsSync(cand)) {
+      cachedPythonBin = cand;
+      return cachedPythonBin;
+    }
+  }
+  if (!IS_WIN) {
+    cachedPythonBin = 'python3';
+    return cachedPythonBin;
+  }
+  const pyCheck = 'import sys; sys.version_info >= (3, 8) or sys.exit(1); print(sys.executable)';
+  for (const candidate of ['python3', 'python', 'py']) {
+    try {
+      const args = candidate === 'py' ? ['-3', '-c', pyCheck] : ['-c', pyCheck];
+      const out = execFileSync(candidate, args, {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+        timeout: 1500,
+        windowsHide: true,
+      }).trim();
+      const resolved = out.split(/\r?\n/).pop()?.trim();
+      if (resolved && fs.existsSync(resolved)) {
+        cachedPythonBin = resolved;
+        return cachedPythonBin;
+      }
+    } catch {}
+  }
+  cachedPythonBin = 'python';
+  return cachedPythonBin;
+}
+
+function detectShellCommand() {
+  const override = process.env.POCKET_AGENT_SHELL;
+  if (override) {
+    const base = path.basename(override).toLowerCase();
+    if (IS_WIN) {
+      if (base === 'powershell' || base === 'powershell.exe' || base === 'pwsh' || base === 'pwsh.exe') {
+        return { shell: override, args: ['-NoLogo'] };
+      }
+      return { shell: override, args: [] };
+    }
+    if (base === 'zsh' || base === 'bash') return { shell: override, args: ['-l'] };
+    if (base === 'fish') return { shell: override, args: ['--login'] };
+    return { shell: override, args: [] };
+  }
+
+  if (IS_WIN) {
+    try {
+      execFileSync('where.exe', ['pwsh.exe'], { stdio: 'ignore', timeout: 1000, windowsHide: true });
+      return { shell: 'pwsh.exe', args: ['-NoLogo'] };
+    } catch {}
+    return { shell: 'powershell.exe', args: ['-NoLogo'] };
+  }
+
+  const posixShell = process.env.SHELL || '/bin/zsh';
+  const base = path.basename(posixShell).toLowerCase();
+  if (base === 'zsh' || base === 'bash') return { shell: posixShell, args: ['-l'] };
+  if (base === 'fish') return { shell: posixShell, args: ['--login'] };
+  return { shell: posixShell, args: [] };
+}
+
+function sendPtyMessage(session, message) {
+  if (!session || session.status !== 'running' || !session.proc?.stdin?.writable) {
+    return;
+  }
+  try {
+    session.proc.stdin.write(JSON.stringify(message) + '\n');
+  } catch {}
+}
+
 function createPtySession({ cwd, title, cols = 120, rows = 36 }) {
   const safeCwd = resolveSafeDir(cwd);
   const safeMode = 'shell';
   const id = crypto.randomBytes(6).toString('hex');
+  const { shell, args } = detectShellCommand();
+  const shellName = path.basename(shell) || 'shell';
   const sessionTitle =
     (typeof title === 'string' && title.trim()) ||
-    `${path.basename(SHELL_BIN) || 'shell'} · ${path.basename(safeCwd) || safeCwd}`;
+    `${shellName} · ${path.basename(safeCwd) || safeCwd}`;
 
-  const targetCmd = [SHELL_BIN, '-l'];
-  const basePath = process.env.PATH || '/usr/bin:/bin';
-  const fullPath = `${path.join(HOME_DIR, '.local/bin')}:/opt/homebrew/bin:/usr/local/bin:${basePath}`;
+  const envPath = IS_WIN
+    ? process.env.PATH || ''
+    : `${path.join(HOME_DIR, '.local/bin')}:/opt/homebrew/bin:/usr/local/bin:${process.env.PATH || '/usr/bin:/bin'}`;
 
   const initCols = Math.max(20, Math.min(Number(cols) || 120, 400));
   const initRows = Math.max(10, Math.min(Number(rows) || 36, 200));
 
+  const ptyEnv = {
+    ...process.env,
+    PATH: envPath,
+    TERM: 'xterm-256color',
+    COLORTERM: 'truecolor',
+    LANG: process.env.LANG || 'en_US.UTF-8',
+  };
+  if (!IS_WIN) {
+    ptyEnv.HOME = HOME_DIR;
+  }
+
   const proc = spawn(
-    'python3',
-    [path.join(__dirname, 'pty_bridge.py'), ...targetCmd],
+    resolvePythonBin(),
+    [path.join(__dirname, 'pty', 'pty_helper.py')],
     {
       cwd: safeCwd,
+      windowsHide: true,
       env: {
         ...process.env,
-        PATH: fullPath,
-        HOME: HOME_DIR,
-        TERM: 'xterm-256color',
-        COLORTERM: 'truecolor',
-        LANG: process.env.LANG || 'en_US.UTF-8',
-        PTY_COLS: String(initCols),
-        PTY_ROWS: String(initRows),
+        PYTHONUTF8: '1',
+        PYTHONUNBUFFERED: '1',
       },
-      stdio: ['pipe', 'pipe', 'pipe', 'pipe'],
+      stdio: ['pipe', 'pipe', 'pipe'],
     }
   );
 
@@ -842,6 +952,7 @@ function createPtySession({ cwd, title, cols = 120, rows = 36 }) {
     title: sessionTitle,
     mode: safeMode,
     cwd: safeCwd,
+    shellName,
     status: 'running',
     createdAt: new Date().toISOString(),
     exitCode: null,
@@ -856,6 +967,7 @@ function createPtySession({ cwd, title, cols = 120, rows = 36 }) {
 
   const stdoutDecoder = new StringDecoder('utf8');
   const stderrDecoder = new StringDecoder('utf8');
+  let stdoutLineBuf = '';
   let pendingOutput = '';
   let flushTimer = null;
 
@@ -881,22 +993,15 @@ function createPtySession({ cwd, title, cols = 120, rows = 36 }) {
     }
   }
 
-  proc.stdout.on('data', (chunk) => {
-    queueOutput(stdoutDecoder.write(chunk));
-  });
-
-  proc.stderr.on('data', (chunk) => {
-    queueOutput(stderrDecoder.write(chunk));
-  });
-
-  proc.on('exit', (code, signal) => {
+  function finishSession(exitCode) {
+    if (session.status === 'exited') return;
     const tail = stdoutDecoder.end() + stderrDecoder.end();
     if (tail) {
       pendingOutput += tail;
     }
     flushOutput();
     session.status = 'exited';
-    session.exitCode = code ?? (signal ? 128 : 0);
+    session.exitCode = exitCode ?? 0;
     broadcast(session, {
       type: 'status',
       status: session.status,
@@ -910,6 +1015,54 @@ function createPtySession({ cwd, title, cols = 120, rows = 36 }) {
         } catch {}
       }
     }, 100);
+  }
+
+  proc.stdout.setEncoding('utf8');
+  proc.stdout.on('data', (chunk) => {
+    stdoutLineBuf += chunk;
+    while (true) {
+      const nl = stdoutLineBuf.indexOf('\n');
+      if (nl === -1) break;
+      const line = stdoutLineBuf.slice(0, nl).trim();
+      stdoutLineBuf = stdoutLineBuf.slice(nl + 1);
+      if (!line) continue;
+      let msg;
+      try {
+        msg = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (msg.type === 'data' && typeof msg.data === 'string') {
+        queueOutput(stdoutDecoder.write(Buffer.from(msg.data, 'base64')));
+      } else if (msg.type === 'error' && msg.message) {
+        queueOutput(`\r\n[pty error] ${msg.message}\r\n`);
+      } else if (msg.type === 'exit') {
+        finishSession(typeof msg.exitCode === 'number' ? msg.exitCode : 0);
+      }
+    }
+  });
+
+  proc.stderr.on('data', (chunk) => {
+    queueOutput(stderrDecoder.write(chunk));
+  });
+
+  proc.on('exit', (code, signal) => {
+    finishSession(code ?? (signal ? 128 : 0));
+  });
+
+  proc.on('error', (err) => {
+    queueOutput(`\r\n[pty error] ${err.message}\r\n`);
+    finishSession(1);
+  });
+
+  sendPtyMessage(session, {
+    type: 'init',
+    shell,
+    args,
+    cwd: safeCwd,
+    cols: initCols,
+    rows: initRows,
+    env: ptyEnv,
   });
 
   sessions.set(id, session);
@@ -918,9 +1071,14 @@ function createPtySession({ cwd, title, cols = 120, rows = 36 }) {
 
 function killSession(session) {
   if (session.status === 'running' && session.proc && !session.proc.killed) {
-    try {
-      session.proc.kill('SIGTERM');
-    } catch {}
+    sendPtyMessage(session, { type: 'kill' });
+    setTimeout(() => {
+      if (session.status === 'running' && !session.proc.killed) {
+        try {
+          session.proc.kill('SIGTERM');
+        } catch {}
+      }
+    }, 500);
     setTimeout(() => {
       if (session.status === 'running' && !session.proc.killed) {
         try {
@@ -1110,7 +1268,7 @@ const server = http.createServer(async (req, res) => {
     }
 
 function getProcessCwd(pid) {
-  if (!pid) return null;
+  if (!pid || IS_WIN) return null;
   try {
     if (process.platform === 'linux') {
       return fs.readlinkSync(`/proc/${pid}/cwd`);
@@ -1132,7 +1290,7 @@ function getProcessCwd(pid) {
 }
 
 function getChildPids(pid) {
-  if (!pid) return [];
+  if (!pid || IS_WIN) return [];
   try {
     const out = execFileSync('pgrep', ['-P', String(pid)], {
       encoding: 'utf8',
@@ -1206,8 +1364,7 @@ function getSessionCandidateCwds(session) {
         }
         const real = fs.realpathSync(resolved);
         const realUploadBase = fs.existsSync(UPLOAD_BASE_DIR) ? fs.realpathSync(UPLOAD_BASE_DIR) : null;
-        const inUploadDir =
-          realUploadBase && (real === realUploadBase || real.startsWith(realUploadBase + path.sep));
+        const inUploadDir = isWithinDir(real, realUploadBase);
         if (!isWithinHome(real) && !inUploadDir) {
           return sendJson(res, 403, { error: 'Path must stay inside home or upload directory' });
         }
@@ -1711,9 +1868,10 @@ wss.on('connection', (ws, req, session) => {
     }
 
     if (msg.type === 'input' && typeof msg.data === 'string') {
-      if (session.status === 'running' && session.proc.stdin.writable) {
-        session.proc.stdin.write(msg.data);
-      }
+      sendPtyMessage(session, {
+        type: 'write',
+        data: Buffer.from(msg.data, 'utf8').toString('base64'),
+      });
     } else if (msg.type === 'resize') {
       const cols = Math.max(20, Math.min(Number(msg.cols) || 120, 400));
       const rows = Math.max(10, Math.min(Number(msg.rows) || 36, 200));
@@ -1722,10 +1880,7 @@ wss.on('connection', (ws, req, session) => {
       }
       session.cols = cols;
       session.rows = rows;
-      const ctrlStream = session.proc.stdio[3];
-      if (session.status === 'running' && ctrlStream && ctrlStream.writable) {
-        ctrlStream.write(`RESIZE ${cols} ${rows}\n`);
-      }
+      sendPtyMessage(session, { type: 'resize', cols, rows });
     }
   });
 

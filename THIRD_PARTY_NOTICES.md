@@ -77,7 +77,10 @@ The built-in color presets in `public/themes.js` use color values from the [iTer
 
 The retro presets `amber`, `matrix`, `phosphor-blue`, `sakura`, `sunset`, and `ocean2` come from [obsidian-vault-terminal](https://github.com/kkskcs/obsidian-vault-terminal) (MIT License).
 
-## Not bundled (downloaded on demand)
+## Not bundled (installed or downloaded on demand)
+
+- `python-build-standalone` (CPython PSF License / build scripts BSD 3-Clause): downloaded into `./.bin/python/` when Python 3 is not installed. https://github.com/astral-sh/python-build-standalone
+- `pywinpty` (MIT): installed into `./.bin/` on Windows via `pip` (`.\setup.ps1`). https://pypi.org/project/pywinpty/
 
 Fonts are not shipped in this repository. When you select a downloadable font in Settings, the server fetches the font files from the upstream repositories below into `config/fonts/`. Each font stays under its own license.
 

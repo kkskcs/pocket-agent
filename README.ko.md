@@ -32,20 +32,33 @@ cd pocket-agent
 
 `git`이 없다면 GitHub 우측 상단의 Code, Download ZIP으로 받아 압축을 푼 뒤 해당 폴더에서 `./setup.sh`와 `./start.sh`를 실행하면 됩니다.
 
-1. `./setup.sh`가 `python3`, `node`, `cloudflared`를 확인하고(미설치 시 `sudo` 없이 `./.bin/`에 격리 설치 지원), `npm install` 후 `config/pocket.config`를 만듭니다. 질문에서 Enter만 누르면 랜덤 비밀번호와 기본값으로 설정되며, 필요하면 알림 채널도 고를 수 있습니다.
+Windows PowerShell에서 기본 실행 정책(`ExecutionPolicy`)이나 ZIP 다운로드 차단 때문에 `.ps1` 실행이 막히는 경우, 시스템 설정을 바꾸지 않고 바로 실행하려면 아래처럼 실행하세요.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\setup.ps1
+```
+
+앞으로 `.\setup.ps1`, `.\start.ps1` 형태로 바로 실행하려면 현재 사용자 계정에 한 번만 허용해 두면 됩니다.
+
+```powershell
+Unblock-File *.ps1
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+```
+
+1. `./setup.sh`(Windows에서는 `.\setup.ps1`)가 `python3`, `node`, `cloudflared`(Windows에서는 `pywinpty` 포함)를 확인하고, 미설치 도구가 있으면 `sudo`나 관리자 권한 없이 `./.bin/`에 격리 설치를 제안합니다. 이후 `npm install`과 `config/pocket.config` 생성을 진행합니다. 질문에서 Enter만 누르면 랜덤 비밀번호와 기본값으로 설정되며, 필요하면 알림 채널도 고를 수 있습니다.
 2. `./start.sh`가 서버와 Cloudflare HTTPS 암호화 터널을 띄우고 터미널에 QR 코드와 비밀번호를 출력합니다.
 3. 폰 카메라로 QR 코드를 찍고 로그인합니다. 다음번부터는 `./start.sh`만 실행하면 됩니다.
 
 ## 명령어
 
-| 명령어 | 설명 |
-| --- | --- |
-| `./setup.sh` | 최초 설치 및 초기 설정 (포트·비밀번호·메신저 알림 변경 시 재실행) |
-| `./start.sh` | 포그라운드 실행 및 QR 코드 출력 (`Ctrl+C`로 종료) |
-| `./start-daemon.sh` | 백그라운드(데몬) 실행 (`./start.sh --daemon`과 동일) |
-| `./reload.sh` | 실행 중인 Cloudflare 터널 URL은 유지한 채 `server.mjs`만 재시작 |
-| `./stop.sh` | 백그라운드 서버 및 터널 종료 |
-| `./status.sh` | 서버·터널 상태 및 현재 접속 URL 확인 (`--qr`로 QR 코드 재출력) |
+| macOS / Linux / WSL2 | Windows (PowerShell) | 설명 |
+| --- | --- | --- |
+| `./setup.sh` | `.\setup.ps1` | 최초 설치 및 초기 설정 (포트·비밀번호·메신저 알림 변경 시 재실행) |
+| `./start.sh` | `.\start.ps1` | 포그라운드 실행 및 QR 코드 출력 (`Ctrl+C`로 종료) |
+| `./start-daemon.sh` | `.\start-daemon.ps1` | 백그라운드(데몬) 실행 (`--daemon` / `-Daemon`과 동일) |
+| `./reload.sh` | `.\reload.ps1` | 실행 중인 Cloudflare 터널 URL은 유지한 채 `server.mjs`만 재시작 |
+| `./stop.sh` | `.\stop.ps1` | 백그라운드 서버 및 터널 종료 |
+| `./status.sh` | `.\status.ps1` | 서버·터널 상태 및 현재 접속 URL 확인 (`--qr` / `-Qr`로 QR 코드 재출력) |
 
 ## 동작 원리
 
@@ -54,7 +67,7 @@ cd pocket-agent
 </p>
 
 1. 아웃바운드 Cloudflare 터널: `cloudflared`가 PC에서 Cloudflare Edge로 나가는 암호화 터널을 열어 임시 `*.trycloudflare.com` HTTPS 주소를 발급받습니다. 내부에서 밖으로 연결하므로 공유기 포트포워딩이나 NAT, CGNAT, 방화벽 설정 없이 동작합니다.
-2. WebSocket 기반 로컬 PTY: `server.mjs`가 `pty_bridge.py`로 실제 로컬 셸(`zsh`, `bash`, Claude Code, Codex)의 PTY를 띄우고 입출력을 `WSS`로 폰 브라우저나 PWA에 스트리밍합니다. `sshd`, SSH 키, 별도 모바일 SSH 앱이 필요 없습니다.
+2. WebSocket 기반 로컬 PTY: `server.mjs`가 `pty/pty_helper.py`로 실제 로컬 셸(`zsh`, `bash`, `pwsh`, `powershell`, Claude Code, Codex)의 PTY를 띄우고 입출력을 `WSS`로 폰 브라우저나 PWA에 스트리밍합니다. `sshd`, SSH 키, 별도 모바일 SSH 앱이 필요 없습니다.
 3. 로컬 전용 단일 게이트웨이 (`127.0.0.1`): `server.mjs`는 `0.0.0.0`이 아닌 `127.0.0.1`에만 바인딩됩니다. `config/pocket.config` 비밀번호로 로그인하면 HMAC-SHA256 서명 `HttpOnly` 쿠키가 발급되며, 멀티 탭 터미널 WebSocket, 로컬 파일 미리보기 및 업로드(`/api/file`, `/api/upload`, `$HOME`과 `UPLOAD_DIR` 내부로 제한), 로컬 서버 리버스 프록시(`/<subpath>`에서 `localhost:3000`, `:8000` 등으로 HTTP 및 WebSocket 전달)가 모두 이 세션 안에서 보호됩니다.
 4. 백그라운드 데몬: `./start-daemon.sh`는 `server.mjs`와 `cloudflared`를 백그라운드로 실행하고 PID와 로그를 `.run/`에 저장합니다. 알림 채널을 설정해 두면 시작할 때마다 새 HTTPS URL을 메신저로 받을 수 있고, `./reload.sh`, `./status.sh`, `./stop.sh`로 관리합니다.
 
@@ -199,7 +212,7 @@ Pocket Agent는 호스트 OS의 전원 정책을 임의로 덮어쓰지 않습�
 - 리버스 프록시 요청은 로컬 서버로 전달하기 전에 `pa_session` 쿠키를 제거합니다. 다만 프록시로 띄운 페이지는 브라우저에서 Pocket Agent와 같은 Origin을 공유하므로 신뢰할 수 있는 로컬 개발 서버만 등록하세요.
 - 추측하기 어려운 비밀번호를 사용하고, 공용 채널 알림에서는 `NOTIFY_SEND_PASSWORD=0`을 유지하세요. 고정 도메인이나 SSO/2FA가 필요하면 `node server.mjs` 앞에 Cloudflare Named Tunnel과 Cloudflare Access를 붙여 사용할 수 있습니다.
 
-지원 환경은 `python3`가 설치된 macOS 또는 Linux/WSL2입니다(macOS와 대부분의 Linux 배포판에 기본 포함).
+macOS, Linux/WSL2, Windows를 지원합니다. 필요한 도구가 없으면 `./setup.sh` 또는 `.\setup.ps1`이 `./.bin/`에 격리 설치합니다.
 
 ## 라이선스
 

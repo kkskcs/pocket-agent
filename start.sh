@@ -13,10 +13,20 @@ for arg in "$@"; do
 done
 
 LOCAL_BIN_DIR="$(pwd)/.bin"
-export PATH="${LOCAL_BIN_DIR}/node/bin:${LOCAL_BIN_DIR}:${PATH}"
+export PATH="${LOCAL_BIN_DIR}/python/bin:${LOCAL_BIN_DIR}/node/bin:${LOCAL_BIN_DIR}:${PATH}"
+
+has_working_python3() {
+  local py_path
+  py_path="$(command -v python3 2>/dev/null || true)"
+  [[ -n "$py_path" ]] || return 1
+  if [[ "$(uname -s)" == "Darwin" && "$py_path" == "/usr/bin/python3" ]]; then
+    xcode-select -p >/dev/null 2>&1 || return 1
+  fi
+  "$py_path" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1
+}
 
 NEED_SETUP=false
-if ! command -v python3 >/dev/null 2>&1 || ! command -v node >/dev/null 2>&1 || ! command -v cloudflared >/dev/null 2>&1; then
+if ! has_working_python3 || ! command -v node >/dev/null 2>&1 || ! command -v cloudflared >/dev/null 2>&1; then
   NEED_SETUP=true
 else
   NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"

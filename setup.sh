@@ -13,22 +13,28 @@ for arg in "$@"; do
 done
 
 LOCAL_BIN_DIR="$(pwd)/.bin"
-export PATH="${LOCAL_BIN_DIR}/node/bin:${LOCAL_BIN_DIR}:${PATH}"
+export PATH="${LOCAL_BIN_DIR}/python/bin:${LOCAL_BIN_DIR}/node/bin:${LOCAL_BIN_DIR}:${PATH}"
 
 echo "== Pocket Agent Setup =="
 
-# 1. Check python3 (required for PTY bridge & secret generation)
-if ! command -v python3 >/dev/null 2>&1; then
-  echo "Error: python3 is required (used for the PTY terminal bridge)." >&2
-  echo "Install it manually:" >&2
-  echo "  macOS : xcode-select --install   (or: brew install python)" >&2
-  echo "  Ubuntu: sudo apt update && sudo apt install -y python3" >&2
-  exit 1
-fi
+has_working_python3() {
+  local py_path
+  py_path="$(command -v python3 2>/dev/null || true)"
+  [[ -n "$py_path" ]] || return 1
+  if [[ "$(uname -s)" == "Darwin" && "$py_path" == "/usr/bin/python3" ]]; then
+    xcode-select -p >/dev/null 2>&1 || return 1
+  fi
+  "$py_path" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1
+}
 
-# 2. Check node (>= 18) and cloudflared
+# 1. Check python3 (>= 3.8), node (>= 18), and cloudflared
+NEED_PYTHON=false
 NEED_NODE=false
 NEED_CF=false
+
+if ! has_working_python3; then
+  NEED_PYTHON=true
+fi
 
 if ! command -v node >/dev/null 2>&1; then
   NEED_NODE=true
@@ -42,6 +48,43 @@ fi
 if ! command -v cloudflared >/dev/null 2>&1; then
   NEED_CF=true
 fi
+
+install_python_local() {
+  local os_name arch_name py_arch triple url tmp_tgz
+  local ver="3.12.16" tag="20261215"
+  os_name="$(uname -s)"
+  arch_name="$(uname -m)"
+  case "$arch_name" in
+    arm64|aarch64) py_arch="aarch64" ;;
+    x86_64|amd64)  py_arch="x86_64" ;;
+    *) echo "Unsupported arch for Python auto-install: $arch_name" >&2; return 1 ;;
+  esac
+  case "$os_name" in
+    Darwin)
+      triple="${py_arch}-apple-darwin"
+      ;;
+    Linux)
+      if ldd --version 2>&1 | grep -qi musl || compgen -G "/lib/ld-musl-*" >/dev/null 2>&1; then
+        triple="${py_arch}-unknown-linux-musl"
+      else
+        triple="${py_arch}-unknown-linux-gnu"
+      fi
+      ;;
+    *)
+      echo "Unsupported OS for Python auto-install: $os_name" >&2
+      return 1
+      ;;
+  esac
+  url="https://github.com/astral-sh/python-build-standalone/releases/download/${tag}/cpython-${ver}%2B${tag}-${triple}-install_only_stripped.tar.gz"
+  mkdir -p "${LOCAL_BIN_DIR}"
+  tmp_tgz="${LOCAL_BIN_DIR}/python.tar.gz"
+  echo "[setup.sh] Downloading Python ${ver} (${triple}) into ./.bin/python ..."
+  curl -fsSL "$url" -o "$tmp_tgz"
+  rm -rf "${LOCAL_BIN_DIR}/python"
+  mkdir -p "${LOCAL_BIN_DIR}/python"
+  tar -xzf "$tmp_tgz" -C "${LOCAL_BIN_DIR}/python" --strip-components=1
+  rm -f "$tmp_tgz"
+}
 
 install_node_local() {
   local os_name arch_name node_os node_arch ver="v22.14.0" url tmp_tgz
@@ -97,33 +140,42 @@ install_cloudflared_local() {
   chmod +x "${LOCAL_BIN_DIR}/cloudflared"
 }
 
-if [[ "$NEED_NODE" == "true" || "$NEED_CF" == "true" ]]; then
+if [[ "$NEED_PYTHON" == "true" || "$NEED_NODE" == "true" || "$NEED_CF" == "true" ]]; then
   echo ""
   echo "Missing required tools:"
-  [[ "$NEED_NODE" == "true" ]] && echo "  - node (>= 18)  (manual: https://nodejs.org)"
-  [[ "$NEED_CF" == "true" ]] && echo "  - cloudflared   (manual: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)"
+  [[ "$NEED_PYTHON" == "true" ]] && echo "  - python3 (>= 3.8)  (manual: https://www.python.org/downloads/  or  xcode-select --install / apt install python3)"
+  [[ "$NEED_NODE" == "true" ]] && echo "  - node (>= 18)      (manual: https://nodejs.org)"
+  [[ "$NEED_CF" == "true" ]] && echo "  - cloudflared       (manual: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)"
   echo ""
 
   DO_LOCAL_INSTALL=false
   if [[ "$AUTO_INSTALL" == "true" ]]; then
     DO_LOCAL_INSTALL=true
   elif [[ -t 0 ]]; then
-    read -r -p "Install missing tools locally into ./.bin/ (no sudo, isolated)? [Y/n] " REPLY
+    echo "Install missing tools locally into ./.bin/ (no sudo, isolated)?"
+    echo "Choose 'n' to exit, install them yourself, and re-run ./setup.sh."
+    read -r -p "Proceed with local install? [Y/n] " REPLY
     if [[ -z "$REPLY" || "$REPLY" =~ ^[Yy]$ ]]; then
       DO_LOCAL_INSTALL=true
     fi
   fi
 
   if [[ "$DO_LOCAL_INSTALL" == "true" ]]; then
+    [[ "$NEED_PYTHON" == "true" ]] && install_python_local
     [[ "$NEED_NODE" == "true" ]] && install_node_local
     [[ "$NEED_CF" == "true" ]] && install_cloudflared_local
+    hash -r
+    if ! has_working_python3; then
+      echo "Error: python3 installation verification failed." >&2
+      exit 1
+    fi
   else
-    echo "Please install the missing tools manually, or run: ./setup.sh --auto-install" >&2
+    echo "Please install the missing tools manually and re-run ./setup.sh (or run: ./setup.sh --auto-install)." >&2
     exit 1
   fi
 fi
 
-echo "  [OK] python3     : $(command -v python3)"
+echo "  [OK] python3     : $(command -v python3) ($(python3 -V 2>&1))"
 echo "  [OK] node        : $(command -v node) ($(node -v))"
 echo "  [OK] cloudflared : $(command -v cloudflared)"
 
