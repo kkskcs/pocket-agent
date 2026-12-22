@@ -10,7 +10,7 @@ Access your local terminal, CLI coding agents (Claude Code, Codex, Antigravity, 
   <tr>
     <td align="center">
       <img src="./docs/screenshots/mobile-terminal.png" width="260" alt="Pocket Agent Mobile Terminal" /><br />
-      <sub>1. Mobile terminal and key bar<br />Multi-session tabs, ready toast, 2-row Enter bar</sub>
+      <sub>1. Mobile terminal and key bar<br />Multi-session tabs, ready toast, 2-row key bar</sub>
     </td>
     <td align="center">
       <img src="./docs/screenshots/mobile-settings.png" width="260" alt="Pocket Agent Themes and Fonts" /><br />
@@ -72,7 +72,7 @@ If script execution is blocked or permissions are missing, see [Script permissio
 
 ### Mobile terminal
 
-- Touch key bar with 2 rows (`Esc`, `Tab`, `Clear`, `Ctrl+W`, `Paste`, `Upload`, `Shift+Enter`, `Enter`, arrow keys, `Home/End`, `PgUp/PgDn`), a dedicated Korean/CJK input bar, and a plain-text copy view. Desktop browsers can hide the key bar from the top menu.
+- Touch key bar with 2 rows (`Esc`, `Ctrl`, `Alt`, line-clear, `Ctrl+W`, `Paste`, `Upload`, `Shift+Enter`, `Tab`, arrow keys, `Home/End`, `PgUp/PgDn`, jump-to-latest), a dedicated Korean/CJK input bar, and a plain-text copy view (open recent terminal output from the top menu's document icon to select and copy natively on mobile). Desktop browsers can hide the key bar from the top menu.
 - Multi-session tabs with activity and unread-completion status dots, background tab ready toasts, and incremental WebSocket replay when switching tabs.
 - 37 built-in terminal color themes synced with the UI chrome, plus on-demand open-source monospace, Nerd Font, CJK, and Arabic fonts with a fallback font selector.
 - Full-screen PWA mode via Share or Menu, then Add to Home Screen in Safari (iOS) or Chrome (Android).

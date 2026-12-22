@@ -204,9 +204,84 @@ function updateImePreview(text) {
   }
 }
 
+const ctrlBtn = document.getElementById('ctrl-btn');
+const altBtn = document.getElementById('alt-btn');
+const stickyMods = { ctrl: false, alt: false };
+
+function syncStickyModUi() {
+  if (ctrlBtn) {
+    ctrlBtn.classList.toggle('active', stickyMods.ctrl);
+    ctrlBtn.setAttribute('aria-pressed', stickyMods.ctrl ? 'true' : 'false');
+  }
+  if (altBtn) {
+    altBtn.classList.toggle('active', stickyMods.alt);
+    altBtn.setAttribute('aria-pressed', stickyMods.alt ? 'true' : 'false');
+  }
+}
+
+function clearStickyMods() {
+  if (!stickyMods.ctrl && !stickyMods.alt) return;
+  stickyMods.ctrl = false;
+  stickyMods.alt = false;
+  syncStickyModUi();
+}
+
+function applyStickyModifiers(data) {
+  if (!stickyMods.ctrl && !stickyMods.alt) return data;
+  const useCtrl = stickyMods.ctrl;
+  const useAlt = stickyMods.alt;
+  clearStickyMods();
+
+  const arrowMatch = /^\x1b\[([ABCD])$/.exec(data);
+  if (arrowMatch) {
+    const modCode = 1 + (useAlt ? 2 : 0) + (useCtrl ? 4 : 0);
+    return `\x1b[1;${modCode}${arrowMatch[1]}`;
+  }
+
+  let out = data;
+  if (useCtrl && data.length > 0) {
+    const ch = data[0];
+    const code = ch.charCodeAt(0);
+    let ctrlChar = null;
+    if ((code >= 65 && code <= 90) || (code >= 97 && code <= 122)) {
+      ctrlChar = String.fromCharCode(code & 0x1f);
+    } else if (ch === ' ' || ch === '@') {
+      ctrlChar = '\x00';
+    } else if (ch === '[') {
+      ctrlChar = '\x1b';
+    } else if (ch === '\\') {
+      ctrlChar = '\x1c';
+    } else if (ch === ']') {
+      ctrlChar = '\x1d';
+    } else if (ch === '^' || ch === '6') {
+      ctrlChar = '\x1e';
+    } else if (ch === '_' || ch === '-') {
+      ctrlChar = '\x1f';
+    } else if (ch === '?') {
+      ctrlChar = '\x7f';
+    }
+    if (ctrlChar !== null) {
+      out = ctrlChar + data.slice(1);
+    }
+  }
+
+  if (useAlt && !out.startsWith('\x1b')) {
+    out = '\x1b' + out;
+  }
+  return out;
+}
+
 function handleTerminalInput(ctx, data) {
   if (!ctx || !data) return;
   const normalized = data.normalize('NFC');
+  if (stickyMods.ctrl || stickyMods.alt) {
+    flushHangul(ctx);
+    const modified = applyStickyModifiers(normalized);
+    if (modified) {
+      sendWs({ type: 'input', data: modified }, ctx);
+    }
+    return;
+  }
   const out = ctx.hangul.feed(normalized);
   if (out) {
     sendWs({ type: 'input', data: out }, ctx);
@@ -1613,6 +1688,7 @@ if (termScrollbar) {
 }
 
 function attachSession(id) {
+  clearStickyMods();
   resetComposition();
   const prevCtx = getActiveCtx();
   flushHangul(prevCtx);
@@ -2012,6 +2088,18 @@ function focusTermIfDesktop(ctx) {
   }
 }
 
+ctrlBtn?.addEventListener('click', () => {
+  stickyMods.ctrl = !stickyMods.ctrl;
+  syncStickyModUi();
+  focusTermIfDesktop(getActiveCtx());
+});
+
+altBtn?.addEventListener('click', () => {
+  stickyMods.alt = !stickyMods.alt;
+  syncStickyModUi();
+  focusTermIfDesktop(getActiveCtx());
+});
+
 document.querySelectorAll('.key-btn').forEach((btn) => {
   if (!btn.dataset.seq) return;
   btn.addEventListener('click', () => {
@@ -2029,7 +2117,8 @@ document.querySelectorAll('.key-btn').forEach((btn) => {
       .replace(/\\t/g, '\t')
       .replace(/\\r/g, '\r');
     flushHangul(ctx);
-    sendWs({ type: 'input', data: decoded }, ctx);
+    const finalSeq = applyStickyModifiers(decoded);
+    sendWs({ type: 'input', data: finalSeq }, ctx);
     focusTermIfDesktop(ctx);
   });
 });

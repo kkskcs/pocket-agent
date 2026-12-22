@@ -10,7 +10,7 @@
   <tr>
     <td align="center">
       <img src="./docs/screenshots/mobile-terminal.png" width="260" alt="Pocket Agent 모바일 터미널 화면" /><br />
-      <sub>1. 모바일 터미널 및 특수키 패널<br />멀티 세션 탭, 완료 토스트, 2줄 세로 엔터 바</sub>
+      <sub>1. 모바일 터미널 및 특수키 패널<br />멀티 세션 탭, 완료 토스트, 2줄 특수키 바</sub>
     </td>
     <td align="center">
       <img src="./docs/screenshots/mobile-settings.png" width="260" alt="Pocket Agent 테마 및 폰트 설정" /><br />
@@ -72,7 +72,7 @@ cd pocket-agent
 
 ### 모바일 터미널
 
-- 2줄 특수키 바(`Esc`, `Tab`, `Clear`, `Ctrl+W`, `Paste`, `Upload`, `Shift+Enter`, `Enter`, 방향키, `Home/End`, `PgUp/PgDn`), 한글/CJK IME 입력창, 텍스트 선택·복사 뷰어를 제공하며 PC 브라우저에서는 상단 메뉴에서 특수키 바를 숨길 수 있습니다.
+- 2줄 특수키 바(`Esc`, `Ctrl`, `Alt`, 줄 삭제, `Ctrl+W`, `Paste`, `Upload`, `Shift+Enter`, `Tab`, 방향키, `Home/End`, `PgUp/PgDn`, 최하단 이동), 한글/CJK IME 입력창, 텍스트 선택·복사 뷰어(상단 메뉴 문서 아이콘으로 최근 출력을 열어 모바일 기본 선택·복사 사용)를 제공하며 PC 브라우저에서는 상단 메뉴에서 특수키 바를 숨길 수 있습니다.
 - 멀티 세션 탭, 활성·미확인 출력 상태 점, 백그라운드 탭 완료 토스트 알림, 탭 복귀 시 증분 WebSocket 수신을 지원합니다.
 - UI 톤과 연동되는 37가지 터미널 컬러 프리셋, 주문형 오픈소스 모노스페이스·Nerd Font·CJK·아랍어 폰트 및 폴백 폰트 선택을 지원합니다.
 - iOS Safari나 Android Chrome에서 '홈 화면에 추가'를 누르면 주소창 없는 전체화면 PWA로 실행됩니다.
