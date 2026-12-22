@@ -204,3 +204,5 @@ Pocket Agent는 호스트 OS의 전원 정책을 임의로 덮어쓰지 않습�
 ## 라이선스
 
 [MIT](./LICENSE)
+
+사용한 오픈소스 라이브러리와 터미널 컬러 프리셋 출처는 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)에 정리되어 있습니다.

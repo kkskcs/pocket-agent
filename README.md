@@ -204,3 +204,5 @@ Requires macOS or Linux/WSL2 with `python3` installed (included by default on ma
 ## License
 
 [MIT](./LICENSE)
+
+Third-party library and terminal color preset attributions are listed in [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).

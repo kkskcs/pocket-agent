@@ -19,6 +19,7 @@ const topbarMenuBtn = document.getElementById('topbar-menu-btn');
 const topbarMenu = document.getElementById('topbar-menu');
 const logoutBtn = document.getElementById('logout-btn');
 const helperBar = document.getElementById('helper-bar');
+const terminalWrap = document.querySelector('.terminal-wrap');
 const terminalContainer = document.getElementById('terminal-container');
 const termScrollbar = document.getElementById('term-scrollbar');
 const termScrollbarThumb = document.getElementById('term-scrollbar-thumb');
@@ -589,6 +590,7 @@ const FONT_PRESETS = {
 
 function getDefaultTermPrefs() {
   return {
+    theme: 'github-dark',
     fontPreset: 'jb-d2',
     fontSize: window.innerWidth <= 640 ? 11 : 14,
     lineHeight: 1.1,
@@ -600,7 +602,9 @@ function loadTermPrefs() {
   try {
     const raw = JSON.parse(localStorage.getItem('wt_term_prefs') || 'null');
     if (raw && typeof raw === 'object') {
+      const themes = window.TERMINAL_THEMES || {};
       return {
+        theme: raw.theme && themes[raw.theme] ? raw.theme : def.theme,
         fontPreset: FONT_PRESETS[raw.fontPreset] ? raw.fontPreset : def.fontPreset,
         fontSize: Math.max(10, Math.min(22, Number(raw.fontSize) || def.fontSize)),
         lineHeight: Math.max(1.0, Math.min(1.5, Number(raw.lineHeight) || def.lineHeight)),
@@ -622,8 +626,29 @@ function getFontFamily() {
   return FONT_PRESETS[termPrefs.fontPreset] || FONT_PRESETS['jb-d2'];
 }
 
+function getTerminalTheme() {
+  const themes = window.TERMINAL_THEMES || {};
+  return themes[termPrefs.theme] || themes['github-dark'] || {
+    background: '#0d1117',
+    foreground: '#f0f6fc',
+    cursor: '#2f81f7',
+  };
+}
+
+function applyTerminalWrapTheme() {
+  if (!terminalWrap) return;
+  const theme = getTerminalTheme();
+  if (theme.background) {
+    terminalWrap.style.background = theme.background;
+  }
+}
+
+applyTerminalWrapTheme();
+
 async function applyTermPrefs() {
   const family = getFontFamily();
+  const theme = getTerminalTheme();
+  applyTerminalWrapTheme();
   if (document.fonts && document.fonts.load) {
     try {
       await Promise.race([
@@ -633,6 +658,7 @@ async function applyTermPrefs() {
     } catch {}
   }
   for (const ctx of sessionViews.values()) {
+    ctx.term.options.theme = theme;
     ctx.term.options.fontFamily = family;
     ctx.term.options.fontSize = termPrefs.fontSize;
     ctx.term.options.lineHeight = termPrefs.lineHeight;
@@ -967,11 +993,7 @@ function createSessionView(id) {
         }
       },
     },
-    theme: {
-      background: '#0b0e14',
-      foreground: '#e6edf3',
-      cursor: '#3b82f6',
-    },
+    theme: getTerminalTheme(),
     scrollback: 5000,
   });
 
@@ -1400,11 +1422,39 @@ const settingsBtn = document.getElementById('settings-btn');
 const closeSettingsBtn = document.getElementById('close-settings-btn');
 const doneSettingsBtn = document.getElementById('done-settings-btn');
 const resetSettingsBtn = document.getElementById('reset-settings-btn');
+const themeSelect = document.getElementById('theme-select');
 const fontFamilySelect = document.getElementById('font-family-select');
 const fontSizeVal = document.getElementById('font-size-val');
 const lineHeightVal = document.getElementById('line-height-val');
 
+function renderThemeSelect() {
+  if (!themeSelect) return;
+  const groups = window.TERMINAL_THEME_GROUPS || {};
+  const labels = window.TERMINAL_THEME_LABELS || {};
+  const groupNames = {
+    dark: tr('settings.themeGroupDark'),
+    light: tr('settings.themeGroupLight'),
+    retro: tr('settings.themeGroupRetro'),
+  };
+  themeSelect.innerHTML = '';
+  for (const [groupKey, ids] of Object.entries(groups)) {
+    const optgroup = document.createElement('optgroup');
+    optgroup.label = groupNames[groupKey] || groupKey;
+    for (const id of ids) {
+      const opt = document.createElement('option');
+      opt.value = id;
+      opt.textContent = labels[id] || id;
+      optgroup.appendChild(opt);
+    }
+    themeSelect.appendChild(optgroup);
+  }
+  themeSelect.value = termPrefs.theme;
+}
+
+renderThemeSelect();
+
 function syncSettingsUI() {
+  if (themeSelect) themeSelect.value = termPrefs.theme;
   if (fontFamilySelect) fontFamilySelect.value = termPrefs.fontPreset;
   if (fontSizeVal) fontSizeVal.textContent = `${termPrefs.fontSize}px`;
   if (lineHeightVal) lineHeightVal.textContent = termPrefs.lineHeight.toFixed(2);
@@ -1416,6 +1466,12 @@ settingsBtn?.addEventListener('click', () => {
 });
 closeSettingsBtn?.addEventListener('click', () => settingsDialog?.close());
 doneSettingsBtn?.addEventListener('click', () => settingsDialog?.close());
+
+themeSelect?.addEventListener('change', () => {
+  termPrefs.theme = themeSelect.value;
+  saveTermPrefs();
+  applyTermPrefs();
+});
 
 fontFamilySelect?.addEventListener('change', () => {
   termPrefs.fontPreset = fontFamilySelect.value;
@@ -1995,6 +2051,7 @@ const langSelect = document.getElementById('lang-select');
 async function initI18nUI() {
   if (!window.i18n) return;
   await window.i18n.init();
+  renderThemeSelect();
   if (!langSelect) return;
   const locales = await window.i18n.getAvailableLocales();
   langSelect.innerHTML = '';
@@ -2012,6 +2069,7 @@ async function initI18nUI() {
   langSelect.addEventListener('change', async () => {
     await window.i18n.setLang(langSelect.value);
     if (autoOpt) autoOpt.textContent = tr('settings.languageAuto');
+    renderThemeSelect();
   });
 }
 initI18nUI();
