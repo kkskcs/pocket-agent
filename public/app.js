@@ -851,6 +851,7 @@ function connectSessionWs(ctx) {
     clearTimeout(ctx.idleTimer);
     ctx.idleTimer = null;
   }
+  ctx.isBusy = false;
   if (ctx.ws) {
     ctx.ws.onclose = null;
     ctx.ws.close();
@@ -1024,6 +1025,9 @@ function createSessionView(id) {
     connState: '',
     connText: 'Connecting...',
     hangul: new HangulCombiner(),
+    isBusy: false,
+    hasUnread: false,
+    hadBackgroundOutput: false,
   };
 
   term.onData((data) => {
@@ -1104,6 +1108,7 @@ function disposeSessionView(id) {
     clearTimeout(ctx.idleTimer);
     ctx.idleTimer = null;
   }
+  ctx.isBusy = false;
   if (ctx.ws) {
     ctx.ws.onclose = null;
     ctx.ws.close();
@@ -1211,26 +1216,35 @@ async function loadSessions() {
   }
 }
 
-function syncSessionBusyUI(id, busy) {
+function syncSessionDotUI(id, busy, unread) {
   sessionTabs?.querySelectorAll(`.tab-item[data-session-id="${id}"] .tab-dot`).forEach((el) => {
-    el.classList.toggle('busy', busy);
+    el.classList.toggle('busy', Boolean(busy));
+    el.classList.toggle('unread', !busy && Boolean(unread));
   });
   sessionDots?.querySelectorAll(`.session-dot[data-session-id="${id}"]`).forEach((el) => {
-    el.classList.toggle('busy', busy);
+    el.classList.toggle('busy', Boolean(busy));
+    el.classList.toggle('unread', !busy && Boolean(unread));
   });
 }
 
 function markSessionOutput(ctx) {
   if (!ctx) return;
+  if (ctx.id !== activeSessionId) {
+    ctx.hadBackgroundOutput = true;
+    ctx.hasUnread = false;
+  }
   if (!ctx.isBusy) {
     ctx.isBusy = true;
-    syncSessionBusyUI(ctx.id, true);
+    syncSessionDotUI(ctx.id, true, false);
   }
   if (ctx.idleTimer) clearTimeout(ctx.idleTimer);
   ctx.idleTimer = setTimeout(() => {
     ctx.idleTimer = null;
     ctx.isBusy = false;
-    syncSessionBusyUI(ctx.id, false);
+    if (ctx.id !== activeSessionId && ctx.hadBackgroundOutput) {
+      ctx.hasUnread = true;
+    }
+    syncSessionDotUI(ctx.id, false, ctx.hasUnread);
   }, 2500);
 }
 
@@ -1240,9 +1254,11 @@ function renderTabs() {
     sessionDots.innerHTML = '';
     sessionDots.classList.toggle('hidden', sessions.length === 0);
     for (const s of sessions) {
-      const busy = Boolean(sessionViews.get(s.id)?.isBusy);
+      const view = sessionViews.get(s.id);
+      const busy = Boolean(view?.isBusy);
+      const unread = !busy && Boolean(view?.hasUnread);
       const d = document.createElement('span');
-      d.className = 'session-dot' + (s.id === activeSessionId ? ' active' : '') + (busy ? ' busy' : '');
+      d.className = 'session-dot' + (s.id === activeSessionId ? ' active' : '') + (busy ? ' busy' : unread ? ' unread' : '');
       d.dataset.sessionId = s.id;
       d.title = s.title;
       d.addEventListener('click', () => attachSession(s.id));
@@ -1250,14 +1266,16 @@ function renderTabs() {
     }
   }
   for (const s of sessions) {
-    const busy = Boolean(sessionViews.get(s.id)?.isBusy);
+    const view = sessionViews.get(s.id);
+    const busy = Boolean(view?.isBusy);
+    const unread = !busy && Boolean(view?.hasUnread);
     const tab = document.createElement('div');
     tab.className = 'tab-item' + (s.id === activeSessionId ? ' active' : '');
     tab.dataset.sessionId = s.id;
     tab.setAttribute('role', 'tab');
 
     const dot = document.createElement('span');
-    dot.className = 'tab-dot' + (s.status === 'running' ? ' running' : '') + (busy ? ' busy' : '');
+    dot.className = 'tab-dot' + (s.status === 'running' ? ' running' : '') + (busy ? ' busy' : unread ? ' unread' : '');
 
     const label = document.createElement('span');
     label.textContent = s.title;
@@ -1355,6 +1373,8 @@ function attachSession(id) {
   if (!ctx) {
     ctx = createSessionView(id);
   }
+  ctx.hasUnread = false;
+  ctx.hadBackgroundOutput = false;
   for (const [vid, view] of sessionViews) {
     view.el.classList.toggle('hidden', vid !== id);
   }

@@ -1296,6 +1296,17 @@ body.proxies-body {
   animation: tab-dot-pulse 1.1s ease-in-out infinite;
 }
 
+.tab-item:not(.active) .tab-dot.unread {
+  background: #f59e0b;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.3);
+}
+
+.session-dot.unread {
+  background: #f59e0b;
+  opacity: 1;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.3);
+}
+
 #toggle-bar-btn.active,
 #toggle-shortcuts-btn.active {
   background: var(--surface-2);
