@@ -23,6 +23,8 @@ Access your local terminal, CLI coding agents (Claude Code, Codex, Antigravity, 
 
 ## Quick start
 
+macOS / Linux / WSL2:
+
 ```bash
 git clone https://github.com/kkskcs/pocket-agent.git
 cd pocket-agent
@@ -30,24 +32,20 @@ cd pocket-agent
 ./start.sh
 ```
 
-If `git` is not installed, download the repository ZIP from GitHub (Code, then Download ZIP), extract it, and run `./setup.sh` and `./start.sh` inside that folder.
-
-On Windows PowerShell, if running `.ps1` scripts is blocked by the default execution policy (especially after extracting a downloaded ZIP), run setup without changing system policy:
+Windows (PowerShell):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\setup.ps1
+git clone https://github.com/kkskcs/pocket-agent.git
+cd pocket-agent
+.\setup.ps1
+.\start.ps1
 ```
 
-Or allow local scripts once for your user so `.\setup.ps1` and `.\start.ps1` run directly:
-
-```powershell
-Unblock-File *.ps1
-Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
-```
+If `git` is not installed, download the repository ZIP from GitHub (Code, then Download ZIP) and extract it. If script execution is blocked on your system (especially on Windows after extracting a ZIP), see [Script permissions and direct execution](#script-permissions-and-direct-execution) below.
 
 1. `./setup.sh` (or `.\setup.ps1` on Windows) checks for `python3`, `node`, and `cloudflared` (plus `pywinpty` on Windows). If any are missing, it offers an isolated local install inside `./.bin/` with no `sudo` or admin required. It then runs `npm install` and writes `config/pocket.config`. Press Enter at the prompts to use defaults and a generated password, or configure a notification channel.
-2. `./start.sh` starts the server and an encrypted Cloudflare HTTPS tunnel, then prints a QR code and the password in your terminal.
-3. Scan the QR code on your phone and sign in. On later runs, start directly with `./start.sh`.
+2. `./start.sh` (or `.\start.ps1`) starts the server and an encrypted Cloudflare HTTPS tunnel, then prints a QR code and the password in your terminal.
+3. Scan the QR code on your phone and sign in. On later runs, start directly with `./start.sh` or `.\start.ps1`.
 
 ## Commands
 
@@ -59,6 +57,47 @@ Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 | `./reload.sh` | `.\reload.ps1` | Restart `server.mjs` while keeping the running Cloudflare tunnel URL |
 | `./stop.sh` | `.\stop.ps1` | Stop the background server and tunnel |
 | `./status.sh` | `.\status.ps1` | Show server/tunnel status and current URL (pass `--qr` / `-Qr` to reprint the QR code) |
+
+### Script permissions and direct execution
+
+#### macOS / Linux / WSL2
+
+All `.sh` files are committed with executable permissions (`100755`), so `git clone` and standard GitHub ZIP extraction do not require `chmod`. If an archive tool strips execute permissions (`Permission denied`), either restore them once:
+
+```bash
+chmod +x *.sh
+```
+
+Or run any script directly with `bash`:
+
+```bash
+bash setup.sh
+bash start.sh
+bash start-daemon.sh
+bash reload.sh
+bash stop.sh
+bash status.sh        # or: bash status.sh --qr
+```
+
+#### Windows (PowerShell)
+
+Windows PowerShell blocks `.ps1` scripts by default, and browser-downloaded ZIP files add an internet block attribute. To allow `.\*.ps1` scripts once for your user account (no admin required):
+
+```powershell
+Unblock-File *.ps1
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+```
+
+Or run any script directly without changing system execution policy:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\setup.ps1
+powershell -ExecutionPolicy Bypass -File .\start.ps1
+powershell -ExecutionPolicy Bypass -File .\start-daemon.ps1
+powershell -ExecutionPolicy Bypass -File .\reload.ps1
+powershell -ExecutionPolicy Bypass -File .\stop.ps1
+powershell -ExecutionPolicy Bypass -File .\status.ps1        # or: ... -File .\status.ps1 -Qr
+```
 
 ## How it works
 

@@ -23,6 +23,8 @@
 
 ## 빠른 시작
 
+macOS / Linux / WSL2:
+
 ```bash
 git clone https://github.com/kkskcs/pocket-agent.git
 cd pocket-agent
@@ -30,24 +32,20 @@ cd pocket-agent
 ./start.sh
 ```
 
-`git`이 없다면 GitHub 우측 상단의 Code, Download ZIP으로 받아 압축을 푼 뒤 해당 폴더에서 `./setup.sh`와 `./start.sh`를 실행하면 됩니다.
-
-Windows PowerShell에서 기본 실행 정책(`ExecutionPolicy`)이나 ZIP 다운로드 차단 때문에 `.ps1` 실행이 막히는 경우, 시스템 설정을 바꾸지 않고 바로 실행하려면 아래처럼 실행하세요.
+Windows (PowerShell):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\setup.ps1
+git clone https://github.com/kkskcs/pocket-agent.git
+cd pocket-agent
+.\setup.ps1
+.\start.ps1
 ```
 
-앞으로 `.\setup.ps1`, `.\start.ps1` 형태로 바로 실행하려면 현재 사용자 계정에 한 번만 허용해 두면 됩니다.
-
-```powershell
-Unblock-File *.ps1
-Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
-```
+`git`이 없다면 GitHub 우측 상단의 Code, Download ZIP으로 받아 압축을 푼 뒤 해당 폴더에서 실행하면 됩니다. 스크립트 실행이 막히는 경우(특히 Windows에서 ZIP 압축을 푼 직후)는 아래 [실행 권한 설정 및 우회 실행](#실행-권한-설정-및-우회-실행)을 참고하세요.
 
 1. `./setup.sh`(Windows에서는 `.\setup.ps1`)가 `python3`, `node`, `cloudflared`(Windows에서는 `pywinpty` 포함)를 확인하고, 미설치 도구가 있으면 `sudo`나 관리자 권한 없이 `./.bin/`에 격리 설치를 제안합니다. 이후 `npm install`과 `config/pocket.config` 생성을 진행합니다. 질문에서 Enter만 누르면 랜덤 비밀번호와 기본값으로 설정되며, 필요하면 알림 채널도 고를 수 있습니다.
-2. `./start.sh`가 서버와 Cloudflare HTTPS 암호화 터널을 띄우고 터미널에 QR 코드와 비밀번호를 출력합니다.
-3. 폰 카메라로 QR 코드를 찍고 로그인합니다. 다음번부터는 `./start.sh`만 실행하면 됩니다.
+2. `./start.sh`(또는 `.\start.ps1`)가 서버와 Cloudflare HTTPS 암호화 터널을 띄우고 터미널에 QR 코드와 비밀번호를 출력합니다.
+3. 폰 카메라로 QR 코드를 찍고 로그인합니다. 다음번부터는 `./start.sh` 또는 `.\start.ps1`만 실행하면 됩니다.
 
 ## 명령어
 
@@ -59,6 +57,47 @@ Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 | `./reload.sh` | `.\reload.ps1` | 실행 중인 Cloudflare 터널 URL은 유지한 채 `server.mjs`만 재시작 |
 | `./stop.sh` | `.\stop.ps1` | 백그라운드 서버 및 터널 종료 |
 | `./status.sh` | `.\status.ps1` | 서버·터널 상태 및 현재 접속 URL 확인 (`--qr` / `-Qr`로 QR 코드 재출력) |
+
+### 실행 권한 설정 및 우회 실행
+
+#### macOS / Linux / WSL2
+
+모든 `.sh` 파일은 git에 실행 권한(`100755`)이 포함되어 있어 `git clone`이나 일반적인 GitHub ZIP 압축 해제 시 별도 `chmod` 없이 바로 실행됩니다. 만약 압축 해제 도구에 의해 실행 권한이 빠져 `Permission denied`가 뜨면 한 번만 권한을 주거나:
+
+```bash
+chmod +x *.sh
+```
+
+권한 변경 없이 `bash`로 직접 실행할 수 있습니다.
+
+```bash
+bash setup.sh
+bash start.sh
+bash start-daemon.sh
+bash reload.sh
+bash stop.sh
+bash status.sh        # 또는: bash status.sh --qr
+```
+
+#### Windows (PowerShell)
+
+Windows PowerShell은 기본 보안 정책(`ExecutionPolicy`)으로 `.ps1` 실행이 막혀 있으며, 브라우저로 받은 ZIP 파일은 인터넷 다운로드 차단 표시가 추가로 붙습니다. 관리자 권한 없이 현재 사용자 계정에 한 번만 허용해 `.\*.ps1`을 바로 실행하려면 아래 두 줄을 실행하세요.
+
+```powershell
+Unblock-File *.ps1
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+```
+
+시스템 실행 정책을 건드리지 않고 매번 직접 우회 실행하려면 아래처럼 실행하면 됩니다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\setup.ps1
+powershell -ExecutionPolicy Bypass -File .\start.ps1
+powershell -ExecutionPolicy Bypass -File .\start-daemon.ps1
+powershell -ExecutionPolicy Bypass -File .\reload.ps1
+powershell -ExecutionPolicy Bypass -File .\stop.ps1
+powershell -ExecutionPolicy Bypass -File .\status.ps1        # 또는: ... -File .\status.ps1 -Qr
+```
 
 ## 동작 원리
 
