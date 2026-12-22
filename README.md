@@ -9,16 +9,22 @@ Access your local terminal, CLI coding agents (Claude Code, Codex, Antigravity, 
 <table align="center">
   <tr>
     <td align="center">
-      <img src="./docs/screenshots/mobile-terminal.png" width="240" alt="Pocket Agent Mobile Terminal" /><br />
-      <sub>1. Mobile terminal and key bar<br />Multi-session tabs, activity dots, 2-row key bar</sub>
+      <img src="./docs/screenshots/mobile-terminal.png" width="260" alt="Pocket Agent Mobile Terminal" /><br />
+      <sub>1. Mobile terminal and key bar<br />Multi-session tabs, ready toast, 2-row Enter bar</sub>
     </td>
     <td align="center">
-      <img src="./docs/screenshots/mobile-preview.png" width="240" alt="Pocket Agent In-App File Preview" /><br />
-      <sub>2. In-app file preview<br />Tap a path to view code, text, or media and save</sub>
+      <img src="./docs/screenshots/mobile-settings.png" width="260" alt="Pocket Agent Themes and Fonts" /><br />
+      <sub>2. Themes and fonts<br />37 UI-synced themes and on-demand fonts</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="./docs/screenshots/mobile-preview.png" width="260" alt="Pocket Agent In-App File Preview" /><br />
+      <sub>3. In-app file preview<br />Tap a path to view code, text, or media and save</sub>
     </td>
     <td align="center">
-      <img src="./docs/screenshots/mobile-proxy.png" width="240" alt="Pocket Agent Reverse Proxy" /><br />
-      <sub>3. Localhost reverse proxy<br />Open <code>localhost:3000</code> inside the authenticated session</sub>
+      <img src="./docs/screenshots/mobile-proxy.png" width="260" alt="Pocket Agent Reverse Proxy" /><br />
+      <sub>4. Localhost reverse proxy<br />Open <code>localhost:3000</code> inside the authenticated session</sub>
     </td>
   </tr>
 </table>

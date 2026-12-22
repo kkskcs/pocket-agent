@@ -9,16 +9,22 @@
 <table align="center">
   <tr>
     <td align="center">
-      <img src="./docs/screenshots/mobile-terminal.png" width="240" alt="Pocket Agent 모바일 터미널 화면" /><br />
-      <sub>1. 모바일 터미널 및 특수키 패널<br />멀티 세션 탭, 출력 상태 점, 2줄 특수키 바</sub>
+      <img src="./docs/screenshots/mobile-terminal.png" width="260" alt="Pocket Agent 모바일 터미널 화면" /><br />
+      <sub>1. 모바일 터미널 및 특수키 패널<br />멀티 세션 탭, 완료 토스트, 2줄 세로 엔터 바</sub>
     </td>
     <td align="center">
-      <img src="./docs/screenshots/mobile-preview.png" width="240" alt="Pocket Agent 인앱 파일 미리보기 화면" /><br />
-      <sub>2. 인앱 파일 미리보기<br />터미널 경로를 탭해 코드·텍스트·미디어 확인 및 저장</sub>
+      <img src="./docs/screenshots/mobile-settings.png" width="260" alt="Pocket Agent 테마 및 폰트 설정" /><br />
+      <sub>2. 컬러 테마 및 폰트 설정<br />UI 연동 테마 37종과 주문형 폰트·폴백 선택</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="./docs/screenshots/mobile-preview.png" width="260" alt="Pocket Agent 인앱 파일 미리보기 화면" /><br />
+      <sub>3. 인앱 파일 미리보기<br />터미널 경로를 탭해 코드·텍스트·미디어 확인 및 저장</sub>
     </td>
     <td align="center">
-      <img src="./docs/screenshots/mobile-proxy.png" width="240" alt="Pocket Agent 리버스 프록시 화면" /><br />
-      <sub>3. 로컬 서버 리버스 프록시<br />인증된 세션 안에서 <code>localhost:3000</code> 열기</sub>
+      <img src="./docs/screenshots/mobile-proxy.png" width="260" alt="Pocket Agent 리버스 프록시 화면" /><br />
+      <sub>4. 로컬 서버 리버스 프록시<br />인증된 세션 안에서 <code>localhost:3000</code> 열기</sub>
     </td>
   </tr>
 </table>
