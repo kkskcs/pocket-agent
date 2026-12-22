@@ -440,14 +440,23 @@ input:focus {
 
 .quick-keys {
   display: flex;
-  flex-wrap: wrap;
+  align-items: stretch;
   gap: 6px;
-  overflow-x: visible;
-  scrollbar-width: none;
 }
 
-.quick-keys::-webkit-scrollbar {
-  display: none;
+.quick-keys-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.quick-keys-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 
 .key-btn {
@@ -474,19 +483,17 @@ input:focus {
   margin-left: 24px;
 }
 
-.quick-keys-break {
-  display: block;
-  flex-basis: 100%;
-  height: 0;
-}
-
 #shift-enter-btn {
   margin-left: auto;
+  min-width: 34px;
 }
 
-#shift-enter-btn,
 #enter-btn {
-  min-width: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  padding: 6px 10px;
 }
 
 #arrow-up-btn {
@@ -502,7 +509,7 @@ input:focus {
 }
 
 #latest-btn {
-  margin-right: 36px;
+  margin-right: 18px;
 }
 
 .key-btn:active {
@@ -641,7 +648,9 @@ input:focus {
     padding: 5px 7px;
     font-size: 0.78rem;
   }
-  .quick-keys {
+  .quick-keys,
+  .quick-keys-rows,
+  .quick-keys-row {
     gap: 4px;
   }
   #tab-btn {
@@ -656,9 +665,20 @@ input:focus {
   #pgup-btn {
     margin-left: 4px;
   }
+  #latest-btn {
+    margin-right: 10px;
+  }
   .key-btn {
     padding: 5px 6px;
     font-size: 0.76rem;
+  }
+  .quick-keys-row-2 .key-btn {
+    padding: 5px 5px;
+    font-size: 0.74rem;
+  }
+  #enter-btn {
+    min-width: 40px;
+    padding: 6px 8px;
   }
   .helper-bar {
     bottom: calc(78px + env(safe-area-inset-bottom));
