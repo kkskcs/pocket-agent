@@ -72,7 +72,6 @@ kill_pid_file "$SERVER_PID_FILE" || true
 
 kill_pattern "cloudflared tunnel --url" || true
 kill_pattern "node server.mjs" || true
-kill_pattern "caffeinate -i node server.mjs" || true
 
 if [[ "$FAILED" == "true" ]]; then
   exit 1

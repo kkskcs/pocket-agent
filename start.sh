@@ -85,21 +85,6 @@ send_ntfy_message() {
   fi
 }
 
-send_imessage() {
-  local text="$1"
-  osascript - "$IMESSAGE_TO" "$text" <<'APPLESCRIPT' >/dev/null
-on run argv
-  set targetBuddy to item 1 of argv
-  set msgText to item 2 of argv
-  tell application "Messages"
-    set targetService to 1st account whose service type = iMessage
-    set targetChat to participant targetBuddy of targetService
-    send msgText to targetChat
-  end tell
-end run
-APPLESCRIPT
-}
-
 notify_all() {
   local public_url="$1"
   local host_name active_pw msg_url sent_any=false
@@ -144,17 +129,8 @@ ${public_url}"
     fi
   fi
 
-  if [[ -n "${IMESSAGE_TO:-}" && "$(uname -s)" == "Darwin" ]]; then
-    sent_any=true
-    if send_imessage "$msg_url" && { [[ "${NOTIFY_SEND_PASSWORD:-0}" != "1" ]] || send_imessage "$active_pw"; }; then
-      echo "[start.sh] iMessage notification sent."
-    else
-      echo "[start.sh] Warning: Failed to send iMessage notification." >&2
-    fi
-  fi
-
   if [[ "$sent_any" == "false" ]]; then
-    echo "[start.sh] Notifications skipped (configure Slack, Discord, Telegram, ntfy, or iMessage in ${ENV_FILE})."
+    echo "[start.sh] Notifications skipped (configure Slack, Discord, Telegram, or ntfy in ${ENV_FILE})."
   fi
 }
 
@@ -175,19 +151,14 @@ trap cleanup INT TERM EXIT
 echo "[start.sh] Starting server on 127.0.0.1:${PORT}..."
 if [[ "$DAEMON_MODE" == "true" ]]; then
   SERVER_PID="$(python3 -c '
-import shutil, subprocess
-cmd = ["caffeinate", "-i", "node", "server.mjs"] if shutil.which("caffeinate") else ["node", "server.mjs"]
+import subprocess
 with open(".run/server.log", "a") as log:
-    p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+    p = subprocess.Popen(["node", "server.mjs"], stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
 print(p.pid)
 ')"
   echo "$SERVER_PID" >"$SERVER_PID_FILE"
 else
-  if command -v caffeinate >/dev/null 2>&1; then
-    caffeinate -i node server.mjs >>"$SERVER_LOG" 2>&1 &
-  else
-    node server.mjs >>"$SERVER_LOG" 2>&1 &
-  fi
+  node server.mjs >>"$SERVER_LOG" 2>&1 &
   SERVER_PID="$!"
   echo "$SERVER_PID" >"$SERVER_PID_FILE"
 fi

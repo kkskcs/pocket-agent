@@ -24,9 +24,6 @@ NOTIFY_SEND_PASSWORD=0
 # NTFY_URL=https://ntfy.sh/your-topic
 # NTFY_TOKEN=
 
-# macOS iMessage (Apple ID email or phone number, macOS only)
-# IMESSAGE_TO=you@icloud.com
-
 # Upload directory (default: /tmp/pocket-agent-uploads)
 # UPLOAD_DIR=/tmp/pocket-agent-uploads
 

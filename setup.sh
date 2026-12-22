@@ -100,8 +100,8 @@ install_cloudflared_local() {
 if [[ "$NEED_NODE" == "true" || "$NEED_CF" == "true" ]]; then
   echo ""
   echo "Missing required tools:"
-  [[ "$NEED_NODE" == "true" ]] && echo "  - node (>= 18)  (manual: brew install node  /  https://nodejs.org)"
-  [[ "$NEED_CF" == "true" ]] && echo "  - cloudflared   (manual: brew install cloudflared)"
+  [[ "$NEED_NODE" == "true" ]] && echo "  - node (>= 18)  (manual: https://nodejs.org)"
+  [[ "$NEED_CF" == "true" ]] && echo "  - cloudflared   (manual: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)"
   echo ""
 
   DO_LOCAL_INSTALL=false
@@ -173,7 +173,6 @@ if [[ "$WRITE_CONFIG" == "true" ]]; then
   CFG_TG_TOKEN=""
   CFG_TG_CHAT=""
   CFG_NTFY_URL=""
-  CFG_IMESSAGE=""
 
   if [[ "$USE_DEFAULTS" == "false" && -t 0 ]]; then
     echo ""
@@ -193,10 +192,7 @@ if [[ "$WRITE_CONFIG" == "true" ]]; then
     echo "     2) Discord (Webhook URL)"
     echo "     3) Telegram (Bot Token + Chat ID)"
     echo "     4) ntfy (Topic URL, e.g. https://ntfy.sh/my-topic)"
-    if [[ "$(uname -s)" == "Darwin" ]]; then
-      echo "     5) macOS iMessage (Apple ID email or phone)"
-    fi
-    read -r -p "   Select [0-5, Enter = 0]: " IN_CH
+    read -r -p "   Select [0-4, Enter = 0]: " IN_CH
     case "${IN_CH:-0}" in
       1)
         read -r -p "   Slack Webhook URL: " CFG_SLACK_WEBHOOK
@@ -211,12 +207,9 @@ if [[ "$WRITE_CONFIG" == "true" ]]; then
       4)
         read -r -p "   ntfy Topic URL: " CFG_NTFY_URL
         ;;
-      5)
-        read -r -p "   iMessage recipient (email/phone): " CFG_IMESSAGE
-        ;;
     esac
 
-    if [[ -n "$CFG_SLACK_WEBHOOK" || -n "$CFG_DISCORD_WEBHOOK" || -n "$CFG_TG_TOKEN" || -n "$CFG_NTFY_URL" || -n "$CFG_IMESSAGE" ]]; then
+    if [[ -n "$CFG_SLACK_WEBHOOK" || -n "$CFG_DISCORD_WEBHOOK" || -n "$CFG_TG_TOKEN" || -n "$CFG_NTFY_URL" ]]; then
       read -r -p "   Also send password in notifications? [y/N]: " IN_NPW
       if [[ "$IN_NPW" =~ ^[Yy]$ ]]; then
         CFG_NOTIFY_PW="1"
@@ -236,7 +229,6 @@ if [[ "$WRITE_CONFIG" == "true" ]]; then
     [[ -n "$CFG_TG_TOKEN" ]] && echo "TELEGRAM_BOT_TOKEN=${CFG_TG_TOKEN}" || echo "# TELEGRAM_BOT_TOKEN="
     [[ -n "$CFG_TG_CHAT" ]] && echo "TELEGRAM_CHAT_ID=${CFG_TG_CHAT}" || echo "# TELEGRAM_CHAT_ID="
     [[ -n "$CFG_NTFY_URL" ]] && echo "NTFY_URL=${CFG_NTFY_URL}" || echo "# NTFY_URL="
-    [[ -n "$CFG_IMESSAGE" ]] && echo "IMESSAGE_TO=${CFG_IMESSAGE}" || echo "# IMESSAGE_TO="
   } > "$ENV_FILE"
   chmod 600 "$ENV_FILE"
   echo "[setup.sh] Saved ${ENV_FILE} (chmod 600)."
