@@ -1049,7 +1049,6 @@ function createSessionView(id) {
     hangul: new HangulCombiner(),
     isBusy: false,
     hasUnread: false,
-    hadBackgroundOutput: false,
   };
 
   term.onData((data) => {
@@ -1239,20 +1238,20 @@ async function loadSessions() {
 }
 
 function syncSessionDotUI(id, busy, unread) {
+  const showUnread = !busy && Boolean(unread);
   sessionTabs?.querySelectorAll(`.tab-item[data-session-id="${id}"] .tab-dot`).forEach((el) => {
     el.classList.toggle('busy', Boolean(busy));
-    el.classList.toggle('unread', !busy && Boolean(unread));
+    el.classList.toggle('unread', showUnread);
   });
   sessionDots?.querySelectorAll(`.session-dot[data-session-id="${id}"]`).forEach((el) => {
     el.classList.toggle('busy', Boolean(busy));
-    el.classList.toggle('unread', !busy && Boolean(unread));
+    el.classList.toggle('unread', showUnread);
   });
 }
 
 function markSessionOutput(ctx) {
   if (!ctx) return;
   if (ctx.id !== activeSessionId) {
-    ctx.hadBackgroundOutput = true;
     ctx.hasUnread = false;
   }
   if (!ctx.isBusy) {
@@ -1263,7 +1262,7 @@ function markSessionOutput(ctx) {
   ctx.idleTimer = setTimeout(() => {
     ctx.idleTimer = null;
     ctx.isBusy = false;
-    if (ctx.id !== activeSessionId && ctx.hadBackgroundOutput) {
+    if (ctx.id !== activeSessionId) {
       ctx.hasUnread = true;
     }
     syncSessionDotUI(ctx.id, false, ctx.hasUnread);
@@ -1396,7 +1395,6 @@ function attachSession(id) {
     ctx = createSessionView(id);
   }
   ctx.hasUnread = false;
-  ctx.hadBackgroundOutput = false;
   for (const [vid, view] of sessionViews) {
     view.el.classList.toggle('hidden', vid !== id);
   }

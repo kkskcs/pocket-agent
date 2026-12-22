@@ -282,7 +282,7 @@ input:focus {
 
 .session-dot.active {
   width: 12px;
-  background: var(--accent);
+  background: #22c55e;
   opacity: 1;
 }
 
@@ -1261,12 +1261,12 @@ body.proxies-body {
     opacity: 1;
   }
   50% {
-    opacity: 0.45;
+    opacity: 0.2;
   }
 }
 
 .tab-item:not(.active) .tab-dot.running {
-  background: #15803d;
+  background: #6e7681;
   opacity: 0.75;
 }
 
@@ -1274,37 +1274,23 @@ body.proxies-body {
   background: #22c55e;
 }
 
-.tab-item:not(.active) .tab-dot.busy {
-  background: #b45309;
-  animation: tab-dot-pulse 1.1s ease-in-out infinite;
-}
-
-.tab-item.active .tab-dot.busy {
+.tab-item:not(.active) .tab-dot.busy,
+.tab-item:not(.active) .tab-dot.unread,
+.session-dot:not(.active).busy,
+.session-dot:not(.active).unread {
   background: #f59e0b;
-  animation: tab-dot-pulse 1.1s ease-in-out infinite;
+  opacity: 1;
 }
 
-.session-dot.busy {
-  background: #b45309;
-  opacity: 0.9;
-  animation: tab-dot-pulse 1.1s ease-in-out infinite;
-}
-
+.tab-item.active .tab-dot.busy,
 .session-dot.active.busy {
-  background: #f59e0b;
+  background: #22c55e;
   opacity: 1;
-  animation: tab-dot-pulse 1.1s ease-in-out infinite;
 }
 
-.tab-item:not(.active) .tab-dot.unread {
-  background: #f59e0b;
-  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.3);
-}
-
-.session-dot.unread {
-  background: #f59e0b;
-  opacity: 1;
-  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.3);
+.tab-item .tab-dot.busy,
+.session-dot.busy {
+  animation: tab-dot-pulse 0.9s ease-in-out infinite;
 }
 
 #toggle-bar-btn.active,
