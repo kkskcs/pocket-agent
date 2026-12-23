@@ -2,6 +2,12 @@
 
 Access your local terminal, CLI coding agents (Claude Code, Codex, Antigravity, etc.), files, and localhost dev servers from a phone or tablet without router port-forwarding, a domain, a VPN, or an account.
 
+![Platform: macOS, Linux, Windows](https://img.shields.io/badge/Platform-macOS%20%7C%20Linux%20%7C%20Windows-1E293B?style=flat)
+![Network: Zero Port-Forwarding](https://img.shields.io/badge/Network-Zero%20Port--Forwarding-0F766E?style=flat)
+![Tunnel: Cloudflare HTTPS](https://img.shields.io/badge/Tunnel-Cloudflare%20HTTPS-F38020?style=flat)
+![App: Full-Screen PWA](https://img.shields.io/badge/App-Full--Screen%20PWA-4F46E5?style=flat)
+[![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat)](./LICENSE)
+
 [한국어 문서 (Korean)](./README.ko.md)
 
 [Quick start](#quick-start) | [Commands](#commands) | [Features](#features) | [Configuration](#configuration) | [Architecture](#architecture) | [Security](#security) | [Troubleshooting](#troubleshooting)
@@ -31,7 +37,7 @@ Access your local terminal, CLI coding agents (Claude Code, Codex, Antigravity, 
 
 ## Quick start
 
-macOS / Linux / WSL2:
+**macOS / Linux / WSL2**
 
 ```bash
 git clone https://github.com/kkskcs/pocket-agent.git
@@ -40,7 +46,7 @@ cd pocket-agent
 ./pocket start
 ```
 
-Windows (CMD or PowerShell):
+**Windows (CMD or PowerShell)**
 
 ```powershell
 git clone https://github.com/kkskcs/pocket-agent.git
@@ -49,7 +55,8 @@ cd pocket-agent
 .\pocket.cmd start
 ```
 
-If `git` is not installed, download the repository ZIP from GitHub (Code, then Download ZIP) and extract it. If `./pocket` lacks execute permissions after extracting a ZIP, see [Script permissions and direct execution](#script-permissions-and-direct-execution).
+> [!TIP]
+> If `git` is not installed, download the repository ZIP from GitHub (Code, then Download ZIP) and extract it. If `./pocket` lacks execute permissions after extracting a ZIP, see [Script permissions and direct execution](#script-permissions-and-direct-execution).
 
 1. `./pocket setup` (or `.\pocket.cmd setup` on Windows) checks for `python3`, `node`, and `cloudflared` (plus `pywinpty` on Windows), installs any missing dependencies locally inside `./.bin/` without `sudo` or admin privileges, runs `npm install`, and creates `config/pocket.config`.
 2. `./pocket start` (or `.\pocket.cmd start`) starts the local server and an encrypted Cloudflare HTTPS tunnel, then prints a QR code and login password in your terminal.
@@ -75,12 +82,26 @@ If `./pocket` cannot run after extracting a ZIP, see [Script permissions and dir
 
 ### Mobile terminal
 
+![2-Row Touch Keybar](https://img.shields.io/badge/2--Row%20Touch%20Keybar-2563EB?style=flat)
+![Korean & CJK IME](https://img.shields.io/badge/Korean%20%26%20CJK%20IME-1D4ED8?style=flat)
+![Multi-Session Tabs](https://img.shields.io/badge/Multi--Session%20Tabs-4F46E5?style=flat)
+![37 UI-Synced Themes](https://img.shields.io/badge/37%20UI--Synced%20Themes-6366F1?style=flat)
+![On-Demand Nerd & CJK Fonts](https://img.shields.io/badge/On--Demand%20Nerd%20%26%20CJK%20Fonts-0284C7?style=flat)
+![Text Copy Viewer](https://img.shields.io/badge/Text%20Copy%20Viewer-0891B2?style=flat)
+![Full-Screen PWA](https://img.shields.io/badge/Full--Screen%20PWA-3B82F6?style=flat)
+
 - Touch key bar with 2 rows (`Esc`, `Ctrl`, `Alt`, line-clear, `Ctrl+W`, `Paste`, `Upload`, `Shift+Enter`, `Tab`, arrow keys, `Home/End`, `PgUp/PgDn`, jump-to-latest), a dedicated Korean/CJK input bar, and a plain-text copy view (open recent terminal output from the top menu's document icon to select and copy natively on mobile). Desktop browsers can hide the key bar from the top menu.
 - Multi-session tabs with activity and unread-completion status dots, background tab ready toasts, and incremental WebSocket replay when switching tabs.
 - 37 built-in terminal color themes synced with the UI chrome, plus on-demand open-source monospace, Nerd Font, CJK, and Arabic fonts with a fallback font selector.
 - Full-screen PWA mode via Share or Menu, then Add to Home Screen in Safari (iOS) or Chrome (Android).
 
 ### File preview and upload
+
+![Tap-to-Preview Paths](https://img.shields.io/badge/Tap--to--Preview%20Paths-059669?style=flat)
+![Image & Media Player](https://img.shields.io/badge/Image%20%26%20Media%20Player-0D9488?style=flat)
+![PDF & Sandboxed HTML](https://img.shields.io/badge/PDF%20%26%20Sandboxed%20HTML-10B981?style=flat)
+![Drag & Drop Upload](https://img.shields.io/badge/Drag%20%26%20Drop%20Upload-047857?style=flat)
+![iOS Share Sheet Export](https://img.shields.io/badge/iOS%20Share%20Sheet%20Export-0F766E?style=flat)
 
 - Tap any printed file path in the terminal to open images, media, PDFs, HTML, code, or logs in the in-app viewer and export to Photos or Files without leaving the PWA.
 - Tap the paperclip button or drag and drop a file to save it under `UPLOAD_DIR` and insert its shell-escaped path into the active terminal prompt.
@@ -120,6 +141,10 @@ If `./pocket` cannot run after extracting a ZIP, see [Script permissions and dir
 
 ### Localhost reverse proxy
 
+![Auth-Protected Proxy](https://img.shields.io/badge/Auth--Protected%20Proxy-D97706?style=flat)
+![Strip Prefix](https://img.shields.io/badge/Strip%20Prefix-EA580C?style=flat)
+![In-App Web Viewer](https://img.shields.io/badge/In--App%20Web%20Viewer-7C3AED?style=flat)
+
 Open Proxy (`/proxies`) in the top bar to expose local servers such as `localhost:3000` under your existing login session (`config/proxies.json`). The built-in full-screen frame provides Back, Copy URL, and Reload controls inside the PWA, and Strip Prefix forwards `/app/users` to `localhost:3000/users` by default (uncheck it for apps configured with `basePath: '/app'`).
 
 | Subpath | Local port | Example |
@@ -150,10 +175,10 @@ Configure a channel in `./pocket setup` / `.\pocket.cmd setup` or `config/pocket
 
 | Channel | Config variables |
 | --- | --- |
-| Slack | `SLACK_WEBHOOK_URL=https://hooks.slack.com/services/...` (or `SLACK_BOT_TOKEN` and `SLACK_CHANNEL`) |
-| Discord | `DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...` |
-| Telegram | `TELEGRAM_BOT_TOKEN=...` and `TELEGRAM_CHAT_ID=...` |
-| ntfy | `NTFY_URL=https://ntfy.sh/your-secret-topic` (optional `NTFY_TOKEN`) |
+| ![Slack](https://img.shields.io/badge/Slack-4A154B?style=flat) | `SLACK_WEBHOOK_URL=https://hooks.slack.com/services/...` (or `SLACK_BOT_TOKEN` and `SLACK_CHANNEL`) |
+| ![Discord](https://img.shields.io/badge/Discord-5865F2?style=flat) | `DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...` |
+| ![Telegram](https://img.shields.io/badge/Telegram-26A5E4?style=flat) | `TELEGRAM_BOT_TOKEN=...` and `TELEGRAM_CHAT_ID=...` |
+| ![ntfy](https://img.shields.io/badge/ntfy-317F6F?style=flat) | `NTFY_URL=https://ntfy.sh/your-secret-topic` (optional `NTFY_TOKEN`) |
 
 <details>
 <summary>Backup, migration, and adding a UI language</summary>
@@ -192,7 +217,10 @@ To add a UI language, copy [`public/locales/en.json`](./public/locales/en.json) 
 | File access | `realpathSync` confines `/api/file` and `/api/upload` to `$HOME` and `UPLOAD_DIR`; inline HTML/SVG previews send `X-Content-Type-Options: nosniff` and `Content-Security-Policy` sandboxes |
 | Reverse proxy | Strips the `pa_session` cookie before forwarding to local upstream servers; proxied pages still share the Pocket Agent browser origin, so expose trusted dev servers only |
 
-Because the host opens no inbound ports and all traffic travels over HTTPS/WSS through an encrypted outbound tunnel, intermediate networks such as public Wi-Fi or ISPs cannot inspect passwords, terminal I/O, or transferred files, and automated port scanners cannot reach your machine. Cloudflare Edge terminates TLS before relaying traffic into the tunnel, so this setup does not provide relay-free end-to-end encryption (E2EE). Use a strong password and keep `NOTIFY_SEND_PASSWORD=0` on shared channels; if you want a fixed domain or SSO/2FA, place a Cloudflare Named Tunnel with Cloudflare Access in front of `node server.mjs`.
+Because the host opens no inbound ports and all traffic travels over HTTPS/WSS through an encrypted outbound tunnel, intermediate networks such as public Wi-Fi or ISPs cannot inspect passwords, terminal I/O, or transferred files, and automated port scanners cannot reach your machine.
+
+> [!NOTE]
+> Cloudflare Edge terminates TLS before relaying traffic into the tunnel, so this setup does not provide relay-free end-to-end encryption (E2EE). Use a strong password and keep `NOTIFY_SEND_PASSWORD=0` on shared channels; if you want a fixed domain or SSO/2FA, place a Cloudflare Named Tunnel with Cloudflare Access in front of `node server.mjs`.
 
 ## Troubleshooting
 
@@ -244,7 +272,5 @@ Pocket Agent does not override OS power settings. If the host enters sleep while
 | Windows / WSL2 | Set Power and Sleep to Never when plugged in so Windows does not suspend the host or WSL2 VM |
 
 ## License
-
-Supports macOS, Linux/WSL2, and Windows; `./pocket setup` and `.\pocket.cmd setup` install missing dependencies locally into `./.bin/` when needed.
 
 Released under the [MIT License](./LICENSE). Third-party libraries, fonts, and color preset attributions are listed in [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).

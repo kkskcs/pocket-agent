@@ -2,6 +2,12 @@
 
 공유기 포트포워딩, 도메인, VPN, 회원가입 없이 스마트폰이나 태블릿에서 집 PC 터미널, 로컬 AI 코딩 에이전트(Claude Code, Codex, Antigravity 등), 파일, 로컬 개발 서버에 접속하는 도구입니다.
 
+![Platform: macOS, Linux, Windows](https://img.shields.io/badge/Platform-macOS%20%7C%20Linux%20%7C%20Windows-1E293B?style=flat)
+![Network: Zero Port-Forwarding](https://img.shields.io/badge/Network-Zero%20Port--Forwarding-0F766E?style=flat)
+![Tunnel: Cloudflare HTTPS](https://img.shields.io/badge/Tunnel-Cloudflare%20HTTPS-F38020?style=flat)
+![App: Full-Screen PWA](https://img.shields.io/badge/App-Full--Screen%20PWA-4F46E5?style=flat)
+[![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat)](./LICENSE)
+
 [English README](./README.md)
 
 [빠른 시작](#빠른-시작) | [명령어](#명령어) | [주요 기능](#주요-기능) | [설정](#설정) | [동작 구조](#동작-구조) | [보안](#보안) | [문제 해결](#문제-해결)
@@ -31,7 +37,7 @@
 
 ## 빠른 시작
 
-macOS / Linux / WSL2:
+**macOS / Linux / WSL2**
 
 ```bash
 git clone https://github.com/kkskcs/pocket-agent.git
@@ -40,7 +46,7 @@ cd pocket-agent
 ./pocket start
 ```
 
-Windows (CMD 또는 PowerShell):
+**Windows (CMD 또는 PowerShell)**
 
 ```powershell
 git clone https://github.com/kkskcs/pocket-agent.git
@@ -49,7 +55,8 @@ cd pocket-agent
 .\pocket.cmd start
 ```
 
-`git`이 없다면 GitHub 우측 상단의 Code, Download ZIP으로 받아 압축을 푼 뒤 실행하세요. 압축 해제 후 `./pocket` 실행 권한이 빠진 경우 등은 [실행 권한 및 직접 실행](#실행-권한-및-직접-실행)을 확인하세요.
+> [!TIP]
+> `git`이 없다면 GitHub 우측 상단의 Code, Download ZIP으로 받아 압축을 푼 뒤 실행하세요. 압축 해제 후 `./pocket` 실행 권한이 빠진 경우 등은 [실행 권한 및 직접 실행](#실행-권한-및-직접-실행)을 확인하세요.
 
 1. `./pocket setup`(Windows에서는 `.\pocket.cmd setup`)이 `python3`, `node`, `cloudflared`(Windows에서는 `pywinpty` 포함)를 확인해 없는 도구를 `sudo`나 관리자 권한 없이 `./.bin/`에 격리 설치하고, `npm install`과 `config/pocket.config` 생성을 마칩니다.
 2. `./pocket start`(또는 `.\pocket.cmd start`)가 로컬 서버와 Cloudflare HTTPS 암호화 터널을 띄우고 터미널에 QR 코드와 비밀번호를 출력합니다.
@@ -75,12 +82,26 @@ Node.js가 이미 설치된 환경에서는 npm 스크립트(`npm run setup`, `n
 
 ### 모바일 터미널
 
+![2-Row Touch Keybar](https://img.shields.io/badge/2--Row%20Touch%20Keybar-2563EB?style=flat)
+![Korean & CJK IME](https://img.shields.io/badge/Korean%20%26%20CJK%20IME-1D4ED8?style=flat)
+![Multi-Session Tabs](https://img.shields.io/badge/Multi--Session%20Tabs-4F46E5?style=flat)
+![37 UI-Synced Themes](https://img.shields.io/badge/37%20UI--Synced%20Themes-6366F1?style=flat)
+![On-Demand Nerd & CJK Fonts](https://img.shields.io/badge/On--Demand%20Nerd%20%26%20CJK%20Fonts-0284C7?style=flat)
+![Text Copy Viewer](https://img.shields.io/badge/Text%20Copy%20Viewer-0891B2?style=flat)
+![Full-Screen PWA](https://img.shields.io/badge/Full--Screen%20PWA-3B82F6?style=flat)
+
 - 2줄 특수키 바(`Esc`, `Ctrl`, `Alt`, 줄 삭제, `Ctrl+W`, `Paste`, `Upload`, `Shift+Enter`, `Tab`, 방향키, `Home/End`, `PgUp/PgDn`, 최하단 이동), 한글/CJK IME 입력창, 텍스트 선택·복사 뷰어(상단 메뉴 문서 아이콘으로 최근 출력을 열어 모바일 기본 선택·복사 사용)를 제공하며 PC 브라우저에서는 상단 메뉴에서 특수키 바를 숨길 수 있습니다.
 - 멀티 세션 탭, 활성·미확인 출력 상태 점, 백그라운드 탭 완료 토스트 알림, 탭 복귀 시 증분 WebSocket 수신을 지원합니다.
 - UI 톤과 연동되는 37가지 터미널 컬러 프리셋, 주문형 오픈소스 모노스페이스·Nerd Font·CJK·아랍어 폰트 및 폴백 폰트 선택을 지원합니다.
 - iOS Safari나 Android Chrome에서 '홈 화면에 추가'를 누르면 주소창 없는 전체화면 PWA로 실행됩니다.
 
 ### 파일 미리보기 및 업로드
+
+![Tap-to-Preview Paths](https://img.shields.io/badge/Tap--to--Preview%20Paths-059669?style=flat)
+![Image & Media Player](https://img.shields.io/badge/Image%20%26%20Media%20Player-0D9488?style=flat)
+![PDF & Sandboxed HTML](https://img.shields.io/badge/PDF%20%26%20Sandboxed%20HTML-10B981?style=flat)
+![Drag & Drop Upload](https://img.shields.io/badge/Drag%20%26%20Drop%20Upload-047857?style=flat)
+![iOS Share Sheet Export](https://img.shields.io/badge/iOS%20Share%20Sheet%20Export-0F766E?style=flat)
 
 - 터미널에 출력된 파일 경로를 탭하면 이미지, 미디어, PDF, HTML, 코드, 로그를 인앱 뷰어로 확인하고 PWA를 벗어나지 않고 사진첩이나 파일로 저장할 수 있습니다.
 - 클립 아이콘을 탭하거나 파일을 드래그 앤 드롭하면 `UPLOAD_DIR`에 저장되고, 셸 이스케이프된 경로가 현재 터미널 입력창에 자동 입력됩니다.
@@ -120,6 +141,10 @@ Node.js가 이미 설치된 환경에서는 npm 스크립트(`npm run setup`, `n
 
 ### 로컬 서버 리버스 프록시
 
+![Auth-Protected Proxy](https://img.shields.io/badge/Auth--Protected%20Proxy-D97706?style=flat)
+![Strip Prefix](https://img.shields.io/badge/Strip%20Prefix-EA580C?style=flat)
+![In-App Web Viewer](https://img.shields.io/badge/In--App%20Web%20Viewer-7C3AED?style=flat)
+
 상단 Proxy 메뉴(`/proxies`)에서 `localhost:3000` 같은 로컬 서버를 기존 로그인 세션 아래 하위 경로로 연결할 수 있습니다(`config/proxies.json` 저장). 내장 전체화면 뷰어(뒤로가기, URL 복사, 새로고침)로 PWA 안에서 바로 확인할 수 있으며, Strip Prefix가 기본으로 켜져 있어 `/app/users`를 `localhost:3000/users`로 전달합니다(`basePath: '/app'`을 쓰는 앱은 체크 해제).
 
 | Subpath | 로컬 포트 | 용도 예시 |
@@ -150,10 +175,10 @@ Node.js가 이미 설치된 환경에서는 npm 스크립트(`npm run setup`, `n
 
 | 채널 | 설정 변수 |
 | --- | --- |
-| Slack | `SLACK_WEBHOOK_URL=https://hooks.slack.com/services/...` (또는 `SLACK_BOT_TOKEN`, `SLACK_CHANNEL`) |
-| Discord | `DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...` |
-| Telegram | `TELEGRAM_BOT_TOKEN=...`, `TELEGRAM_CHAT_ID=...` |
-| ntfy | `NTFY_URL=https://ntfy.sh/나만의토픽` (선택: `NTFY_TOKEN`) |
+| ![Slack](https://img.shields.io/badge/Slack-4A154B?style=flat) | `SLACK_WEBHOOK_URL=https://hooks.slack.com/services/...` (또는 `SLACK_BOT_TOKEN`, `SLACK_CHANNEL`) |
+| ![Discord](https://img.shields.io/badge/Discord-5865F2?style=flat) | `DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...` |
+| ![Telegram](https://img.shields.io/badge/Telegram-26A5E4?style=flat) | `TELEGRAM_BOT_TOKEN=...`, `TELEGRAM_CHAT_ID=...` |
+| ![ntfy](https://img.shields.io/badge/ntfy-317F6F?style=flat) | `NTFY_URL=https://ntfy.sh/나만의토픽` (선택: `NTFY_TOKEN`) |
 
 <details>
 <summary>백업·이전 및 새 UI 언어 추가</summary>
@@ -192,7 +217,10 @@ Node.js가 이미 설치된 환경에서는 npm 스크립트(`npm run setup`, `n
 | 파일 접근 제어 | `realpathSync`로 `$HOME`과 `UPLOAD_DIR` 외부 차단, 인라인 HTML/SVG에 `X-Content-Type-Options: nosniff` 및 `Content-Security-Policy` 샌드박스 적용 |
 | 리버스 프록시 | 로컬 업스트림 전달 전 `pa_session` 쿠키 제거 (브라우저 Origin은 공유하므로 신뢰할 수 있는 로컬 서버만 등록) |
 
-호스트에 인바운드 포트를 열지 않고 모든 트래픽이 HTTPS/WSS와 암호화 아웃바운드 터널로 오가므로, 공용 Wi-Fi나 통신사 같은 중간 네트워크에서 비밀번호, 터미널 입출력, 전송 파일을 볼 수 없고 인터넷 자동화 포트 스캔에도 직접 노출되지 않습니다. 다만 Cloudflare Edge가 TLS를 중계하는 구조이므로 중계 없는 종단간 암호화(E2EE)는 제공하지 않습니다. 추측하기 어려운 비밀번호와 `NOTIFY_SEND_PASSWORD=0`을 유지하고, 고정 도메인이나 SSO/2FA가 필요하면 `node server.mjs` 앞에 Cloudflare Named Tunnel과 Cloudflare Access를 붙여 확장할 수 있습니다.
+호스트에 인바운드 포트를 열지 않고 모든 트래픽이 HTTPS/WSS와 암호화 아웃바운드 터널로 오가므로, 공용 Wi-Fi나 통신사 같은 중간 네트워크에서 비밀번호, 터미널 입출력, 전송 파일을 볼 수 없고 인터넷 자동화 포트 스캔에도 직접 노출되지 않습니다.
+
+> [!NOTE]
+> Cloudflare Edge가 TLS를 중계하는 구조이므로 중계 없는 종단간 암호화(E2EE)는 제공하지 않습니다. 추측하기 어려운 비밀번호와 `NOTIFY_SEND_PASSWORD=0`을 유지하고, 고정 도메인이나 SSO/2FA가 필요하면 `node server.mjs` 앞에 Cloudflare Named Tunnel과 Cloudflare Access를 붙여 확장할 수 있습니다.
 
 ## 문제 해결
 
@@ -244,7 +272,5 @@ Pocket Agent는 OS 전원 정책을 임의로 바꾸지 않습니다. PC가 유�
 | Windows / WSL2 | 전원 및 절전 설정에서 전원 연결 시 절전 모드를 '안 함'으로 설정 |
 
 ## 라이선스
-
-macOS, Linux/WSL2, Windows를 지원하며, 필요한 도구가 없으면 `./pocket setup` 또는 `.\pocket.cmd setup`이 `./.bin/`에 격리 설치합니다.
 
 [MIT License](./LICENSE)로 배포됩니다. 서드파티 라이브러리, 폰트, 컬러 프리셋 출처는 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)에 정리되어 있습니다.
