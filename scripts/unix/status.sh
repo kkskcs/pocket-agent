@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-cd "$(dirname "$0")"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+cd "$ROOT_DIR"
 
 LOCAL_BIN_DIR="$(pwd)/.bin"
 export PATH="${LOCAL_BIN_DIR}/node/bin:${LOCAL_BIN_DIR}:${PATH}"
@@ -13,12 +15,12 @@ for arg in "$@"; do
       SHOW_QR=true
       ;;
     -h|--help)
-      echo "Usage: ./status.sh [--qr]"
+      echo "Usage: ./pocket status [--qr]"
       exit 0
       ;;
     *)
       echo "Error: Unknown option '$arg'" >&2
-      echo "Usage: ./status.sh [--qr]" >&2
+      echo "Usage: ./pocket status [--qr]" >&2
       exit 2
       ;;
   esac

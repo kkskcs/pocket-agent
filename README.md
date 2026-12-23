@@ -36,37 +36,40 @@ macOS / Linux / WSL2:
 ```bash
 git clone https://github.com/kkskcs/pocket-agent.git
 cd pocket-agent
-./setup.sh
-./start.sh
+./pocket setup
+./pocket start
 ```
 
-Windows (PowerShell):
+Windows (CMD or PowerShell):
 
 ```powershell
 git clone https://github.com/kkskcs/pocket-agent.git
 cd pocket-agent
-.\setup.ps1
-.\start.ps1
+.\pocket.cmd setup
+.\pocket.cmd start
 ```
 
-If `git` is not installed, download the repository ZIP from GitHub (Code, then Download ZIP) and extract it. If script execution is blocked on your system, see [Script permissions and policy bypass](#script-permissions-and-policy-bypass).
+If `git` is not installed, download the repository ZIP from GitHub (Code, then Download ZIP) and extract it. If `./pocket` lacks execute permissions after extracting a ZIP, see [Script permissions and direct execution](#script-permissions-and-direct-execution).
 
-1. `./setup.sh` (or `.\setup.ps1` on Windows) checks for `python3`, `node`, and `cloudflared` (plus `pywinpty` on Windows), installs any missing dependencies locally inside `./.bin/` without `sudo` or admin privileges, runs `npm install`, and creates `config/pocket.config`.
-2. `./start.sh` (or `.\start.ps1`) starts the local server and an encrypted Cloudflare HTTPS tunnel, then prints a QR code and login password in your terminal.
-3. Scan the QR code on your phone and sign in; on later runs, start directly with `./start.sh` or `.\start.ps1`.
+1. `./pocket setup` (or `.\pocket.cmd setup` on Windows) checks for `python3`, `node`, and `cloudflared` (plus `pywinpty` on Windows), installs any missing dependencies locally inside `./.bin/` without `sudo` or admin privileges, runs `npm install`, and creates `config/pocket.config`.
+2. `./pocket start` (or `.\pocket.cmd start`) starts the local server and an encrypted Cloudflare HTTPS tunnel, then prints a QR code and login password in your terminal.
+3. Scan the QR code on your phone and sign in; on later runs, start directly with `./pocket start` or `.\pocket.cmd start`.
 
 ## Commands
 
-| macOS / Linux / WSL2 | Windows (PowerShell) | Description |
+| macOS / Linux / WSL2 | Windows (CMD / PowerShell) | Description |
 | --- | --- | --- |
-| `./setup.sh` | `.\setup.ps1` | Initial setup, or re-run to change port, password, or notifications |
-| `./start.sh` | `.\start.ps1` | Start server and tunnel in the foreground and print a QR code (`Ctrl+C` to stop) |
-| `./start-daemon.sh` | `.\start-daemon.ps1` | Start server and tunnel in the background (`--daemon` / `-Daemon`) |
-| `./reload.sh` | `.\reload.ps1` | Restart `server.mjs` while keeping the running Cloudflare tunnel URL |
-| `./stop.sh` | `.\stop.ps1` | Stop the background server and tunnel |
-| `./status.sh` | `.\status.ps1` | Show server/tunnel status and current URL (`--qr` / `-Qr` reprints the QR code) |
+| `./pocket setup` | `.\pocket.cmd setup` | Initial setup, or re-run to change port, password, or notifications |
+| `./pocket start` | `.\pocket.cmd start` | Start server and tunnel in the foreground and print a QR code (`Ctrl+C` to stop) |
+| `./pocket daemon` | `.\pocket.cmd daemon` | Start server and tunnel in the background |
+| `./pocket reload` | `.\pocket.cmd reload` | Restart `server.mjs` while keeping the running Cloudflare tunnel URL |
+| `./pocket stop` | `.\pocket.cmd stop` | Stop the background server and tunnel |
+| `./pocket status` | `.\pocket.cmd status` | Show server/tunnel status and current URL (`--qr` / `-Qr` reprints the QR code) |
+| `./pocket help` | `.\pocket.cmd help` | Print available commands and options |
 
-If script execution is blocked or permissions are missing, see [Script permissions and policy bypass](#script-permissions-and-policy-bypass).
+If Node.js is already installed, you can also run the same commands with npm (`npm run setup`, `npm run tunnel`, `npm run daemon`, `npm run reload`, `npm run stop`, `npm run status`).
+
+If `./pocket` cannot run after extracting a ZIP, see [Script permissions and direct execution](#script-permissions-and-direct-execution).
 
 ## Features
 
@@ -128,7 +131,7 @@ Open Proxy (`/proxies`) in the top bar to expose local servers such as `localhos
 
 ## Configuration
 
-Re-run `./setup.sh` (or `.\setup.ps1`) or edit `config/pocket.config` (see [`config/pocket.config.example`](./config/pocket.config.example)).
+Re-run `./pocket setup` (or `.\pocket.cmd setup`) or edit `config/pocket.config` (see [`config/pocket.config.example`](./config/pocket.config.example)).
 
 ### Environment variables
 
@@ -143,7 +146,7 @@ Re-run `./setup.sh` (or `.\setup.ps1`) or edit `config/pocket.config` (see [`con
 
 ### Startup URL notifications
 
-Configure a channel in `./setup.sh` / `.\setup.ps1` or `config/pocket.config` to receive the new HTTPS URL when running in daemon mode:
+Configure a channel in `./pocket setup` / `.\pocket.cmd setup` or `config/pocket.config` to receive the new HTTPS URL when running in daemon mode:
 
 | Channel | Config variables |
 | --- | --- |
@@ -160,7 +163,7 @@ User settings are stored in two git-ignored files inside `config/`:
 - `config/pocket.config` (required): port, login password, `POCKET_AGENT_SESSION_SECRET` (keeping this preserves signed-in browser sessions), `DEFAULT_CWD`, `UPLOAD_DIR`, and notification keys.
 - `config/proxies.json` (optional): reverse proxy routes added in `/proxies`.
 
-To migrate to another machine, copy both files into the new `pocket-agent/config/` directory, run `./setup.sh` or `.\setup.ps1` (keeping the existing config when prompted), and start the server.
+To migrate to another machine, copy both files into the new `pocket-agent/config/` directory, run `./pocket setup` or `.\pocket.cmd setup` (keeping the existing config when prompted), and start the server.
 
 To add a UI language, copy [`public/locales/en.json`](./public/locales/en.json) to `public/locales/<code>.json` (for example `ja.json`), set `"_meta": { "name": "日本語" }`, and reload.
 
@@ -177,7 +180,7 @@ To add a UI language, copy [`public/locales/en.json`](./public/locales/en.json) 
 | `cloudflared` | Opens an outbound encrypted tunnel to Cloudflare Edge and issues a temporary `*.trycloudflare.com` HTTPS URL behind NAT, CGNAT, and firewalls without inbound ports |
 | `pty/pty_helper.py` | Spawns local shells (`zsh`, `bash`, `pwsh`, `powershell`) using POSIX PTY on macOS/Linux and `pywinpty` ConPTY on Windows |
 | `server.mjs` | Binds only to `127.0.0.1` and serves authenticated WebSockets, file preview/upload (`/api/file`, `/api/upload`), and localhost reverse proxies |
-| Daemon scripts | `./start-daemon.sh` / `.\start-daemon.ps1` write PIDs and logs to `.run/` and send optional startup notifications; manage with `reload`, `status`, and `stop` |
+| `Daemon scripts` | `./pocket daemon` / `.\pocket.cmd daemon` write PIDs and logs to `.run/` and send optional startup notifications; manage with `reload`, `status`, and `stop` |
 
 ## Security
 
@@ -193,47 +196,42 @@ Because the host opens no inbound ports and all traffic travels over HTTPS/WSS t
 
 ## Troubleshooting
 
-### Script permissions and policy bypass
+### Script permissions and direct execution
 
-All `.sh` files are committed with executable permissions (`100755`), so `git clone` and standard GitHub ZIP extraction run directly on macOS and Linux. If an archive tool strips execute bits (`Permission denied`), run `chmod +x *.sh` once.
+`pocket` and all files in `scripts/unix/` are committed with executable permissions (`100755`), so `git clone` and standard GitHub ZIP extraction run directly on macOS and Linux. If an archive tool strips execute bits (`Permission denied`), run `chmod +x pocket scripts/unix/*.sh` once, or run `bash pocket <command>`.
 
-Windows PowerShell blocks `.ps1` scripts by default (`Restricted`), even after `git clone`, and browser-downloaded ZIPs add an internet block attribute. Allow local scripts once for your user account without admin rights:
-
-```powershell
-Unblock-File *.ps1
-Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
-```
+On Windows, `.\pocket.cmd` invokes PowerShell with `-NoProfile -ExecutionPolicy Bypass` automatically, so it works from both Command Prompt and PowerShell without `Set-ExecutionPolicy` or `Unblock-File`, even on extracted ZIP folders.
 
 <details>
-<summary>Run any command without changing permissions or policy</summary>
+<summary>Run the underlying scripts in scripts/ directly</summary>
 
-macOS / Linux / WSL2:
+macOS / Linux / WSL2 (`scripts/unix/`):
 
 ```bash
-bash setup.sh
-bash start.sh
-bash start-daemon.sh
-bash reload.sh
-bash stop.sh
-bash status.sh        # or: bash status.sh --qr
+bash scripts/unix/setup.sh
+bash scripts/unix/start.sh
+bash scripts/unix/start-daemon.sh
+bash scripts/unix/reload.sh
+bash scripts/unix/stop.sh
+bash scripts/unix/status.sh        # or: bash scripts/unix/status.sh --qr
 ```
 
-Windows (PowerShell):
+Windows (`scripts/windows/`):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\setup.ps1
-powershell -ExecutionPolicy Bypass -File .\start.ps1
-powershell -ExecutionPolicy Bypass -File .\start-daemon.ps1
-powershell -ExecutionPolicy Bypass -File .\reload.ps1
-powershell -ExecutionPolicy Bypass -File .\stop.ps1
-powershell -ExecutionPolicy Bypass -File .\status.ps1        # or: ... -File .\status.ps1 -Qr
+powershell -ExecutionPolicy Bypass -File .\scripts\windows\setup.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\windows\start.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\windows\start-daemon.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\windows\reload.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\windows\stop.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\windows\status.ps1        # or: ... -Qr
 ```
 
 </details>
 
 ### Quick Tunnel URL cannot be reached right after startup
 
-Newly issued `*.trycloudflare.com` subdomains can take 10 to 20 seconds for DNS propagation. If your phone shows "server not found", wait briefly and toggle Wi-Fi or cellular (or airplane mode) to clear the phone's DNS cache, and confirm both server and tunnel are running with `./status.sh` or `.\status.ps1`.
+Newly issued `*.trycloudflare.com` subdomains can take 10 to 20 seconds for DNS propagation. If your phone shows "server not found", wait briefly and toggle Wi-Fi or cellular (or airplane mode) to clear the phone's DNS cache, and confirm both server and tunnel are running with `./pocket status` or `.\pocket.cmd status`.
 
 ### Host sleep pauses active sessions
 
@@ -241,12 +239,12 @@ Pocket Agent does not override OS power settings. If the host enters sleep while
 
 | Platform | Setting or command |
 | --- | --- |
-| macOS | System Settings > Battery or Energy > enable "Prevent automatic sleeping on power adapter when the display is off" (`sudo pmset -c sleep 0` on always-on hosts, or `caffeinate -i ./start.sh` / `caffeinate -s ./start.sh` per run) |
-| Linux | Disable auto-suspend in Power Settings or wrap a run with `systemd-inhibit --what=idle ./start.sh` |
+| macOS | System Settings > Battery or Energy > enable "Prevent automatic sleeping on power adapter when the display is off" (`sudo pmset -c sleep 0` on always-on hosts, or `caffeinate -i ./pocket start` / `caffeinate -s ./pocket start` per run) |
+| Linux | Disable auto-suspend in Power Settings or wrap a run with `systemd-inhibit --what=idle ./pocket start` |
 | Windows / WSL2 | Set Power and Sleep to Never when plugged in so Windows does not suspend the host or WSL2 VM |
 
 ## License
 
-Supports macOS, Linux/WSL2, and Windows; `./setup.sh` and `.\setup.ps1` install missing dependencies locally into `./.bin/` when needed.
+Supports macOS, Linux/WSL2, and Windows; `./pocket setup` and `.\pocket.cmd setup` install missing dependencies locally into `./.bin/` when needed.
 
 Released under the [MIT License](./LICENSE). Third-party libraries, fonts, and color preset attributions are listed in [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).

@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-cd "$(dirname "$0")"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+cd "$ROOT_DIR"
 
 AUTO_INSTALL=false
 USE_DEFAULTS=false
@@ -153,7 +155,7 @@ if [[ "$NEED_PYTHON" == "true" || "$NEED_NODE" == "true" || "$NEED_CF" == "true"
     DO_LOCAL_INSTALL=true
   elif [[ -t 0 ]]; then
     echo "Install missing tools locally into ./.bin/ (no sudo, isolated)?"
-    echo "Choose 'n' to exit, install them yourself, and re-run ./setup.sh."
+    echo "Choose 'n' to exit, install them yourself, and re-run ./pocket setup."
     read -r -p "Proceed with local install? [Y/n] " REPLY
     if [[ -z "$REPLY" || "$REPLY" =~ ^[Yy]$ ]]; then
       DO_LOCAL_INSTALL=true
@@ -170,7 +172,7 @@ if [[ "$NEED_PYTHON" == "true" || "$NEED_NODE" == "true" || "$NEED_CF" == "true"
       exit 1
     fi
   else
-    echo "Please install the missing tools manually and re-run ./setup.sh (or run: ./setup.sh --auto-install)." >&2
+    echo "Please install the missing tools manually and re-run ./pocket setup (or run: ./pocket setup --auto-install)." >&2
     exit 1
   fi
 fi
@@ -287,4 +289,4 @@ if [[ "$WRITE_CONFIG" == "true" ]]; then
 fi
 
 echo ""
-echo "Setup ready! Start anytime with: ./start.sh  (or ./start-daemon.sh)"
+echo "Setup ready! Start anytime with: ./pocket start  (or ./pocket daemon)"

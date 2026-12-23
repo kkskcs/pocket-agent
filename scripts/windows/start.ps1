@@ -6,9 +6,10 @@ param(
 
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
-Set-Location $PSScriptRoot
+$RootDir = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+Set-Location $RootDir
 
-$LocalBinDir = Join-Path $PSScriptRoot ".bin"
+$LocalBinDir = Join-Path $RootDir ".bin"
 $env:PATH = "$(Join-Path $LocalBinDir 'venv\Scripts');$(Join-Path $LocalBinDir 'python');$(Join-Path $LocalBinDir 'node');$LocalBinDir;$env:PATH"
 
 function Test-HasWorkingPython3 {
@@ -42,13 +43,13 @@ function Test-HasWorkingPython3 {
   }
 }
 
-$EnvFile = Join-Path $PSScriptRoot "config\pocket.config"
+$EnvFile = Join-Path $RootDir "config\pocket.config"
 if (-not (Test-HasWorkingPython3) -or
     -not (Get-Command node -ErrorAction SilentlyContinue) -or
     -not (Get-Command cloudflared -ErrorAction SilentlyContinue) -or
-    -not (Test-Path (Join-Path $PSScriptRoot "node_modules")) -or
+    -not (Test-Path (Join-Path $RootDir "node_modules")) -or
     -not (Test-Path $EnvFile)) {
-  Write-Error "Initial setup is not complete. Please run .\setup.ps1 first."
+  Write-Error "Initial setup is not complete. Please run .\pocket.cmd setup first."
   exit 1
 }
 
@@ -66,7 +67,7 @@ if ($CliPort) { $env:PORT = $CliPort }
 if (-not $env:PORT) { $env:PORT = "3789" }
 $Port = $env:PORT
 
-$RunDir = Join-Path $PSScriptRoot ".run"
+$RunDir = Join-Path $RootDir ".run"
 New-Item -ItemType Directory -Force -Path $RunDir | Out-Null
 $ServerPidFile = Join-Path $RunDir "server.pid"
 $TunnelPidFile = Join-Path $RunDir "tunnel.pid"
@@ -184,7 +185,7 @@ $DaemonStarted = $false
 try {
   Write-Host "[start.ps1] Starting server on 127.0.0.1:$Port..."
   $serverProc = Start-Process -FilePath $NodeExe -ArgumentList @("server.mjs") `
-    -WorkingDirectory $PSScriptRoot -WindowStyle Hidden `
+    -WorkingDirectory $RootDir -WindowStyle Hidden `
     -RedirectStandardOutput $ServerLog -RedirectStandardError $ServerErrLog -PassThru
   $serverProc.Id | Set-Content -Path $ServerPidFile -Encoding ASCII
 
@@ -210,7 +211,7 @@ try {
     "" | Set-Content -Path $TunnelErrLog -Encoding UTF8
 
     $tunnelProc = Start-Process -FilePath $CfExe -ArgumentList @("tunnel", "--url", "http://127.0.0.1:$Port") `
-      -WorkingDirectory $PSScriptRoot -WindowStyle Hidden `
+      -WorkingDirectory $RootDir -WindowStyle Hidden `
       -RedirectStandardOutput $TunnelLog -RedirectStandardError $TunnelErrLog -PassThru
     $tunnelProc.Id | Set-Content -Path $TunnelPidFile -Encoding ASCII
 
@@ -269,7 +270,7 @@ try {
   Write-Host "  Password   : $($env:POCKET_AGENT_PASSWORD)"
   if ($Daemon) {
     Write-Host "  Mode       : background (-Daemon)"
-    Write-Host "  Stop with  : .\stop.ps1"
+    Write-Host "  Stop with  : .\pocket.cmd stop"
   } else {
     Write-Host "  Press Ctrl+C to stop"
   }

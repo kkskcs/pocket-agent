@@ -80,7 +80,7 @@ The retro presets `amber`, `matrix`, `phosphor-blue`, `sakura`, `sunset`, and `o
 ## Not bundled (installed or downloaded on demand)
 
 - `python-build-standalone` (CPython PSF License / build scripts BSD 3-Clause): downloaded into `./.bin/python/` when Python 3 is not installed. https://github.com/astral-sh/python-build-standalone
-- `pywinpty` (MIT): installed into `./.bin/` on Windows via `pip` (`.\setup.ps1`). https://pypi.org/project/pywinpty/
+- `pywinpty` (MIT): installed into `./.bin/` on Windows via `pip` (`.\pocket.cmd setup` / `scripts/windows/setup.ps1`). https://pypi.org/project/pywinpty/
 
 Fonts are not shipped in this repository. When you select a downloadable font in Settings, the server fetches the font files from the upstream repositories below into `config/fonts/`. Each font stays under its own license.
 

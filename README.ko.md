@@ -36,37 +36,40 @@ macOS / Linux / WSL2:
 ```bash
 git clone https://github.com/kkskcs/pocket-agent.git
 cd pocket-agent
-./setup.sh
-./start.sh
+./pocket setup
+./pocket start
 ```
 
-Windows (PowerShell):
+Windows (CMD 또는 PowerShell):
 
 ```powershell
 git clone https://github.com/kkskcs/pocket-agent.git
 cd pocket-agent
-.\setup.ps1
-.\start.ps1
+.\pocket.cmd setup
+.\pocket.cmd start
 ```
 
-`git`이 없다면 GitHub 우측 상단의 Code, Download ZIP으로 받아 압축을 푼 뒤 실행하세요. 스크립트 실행이 막히면 [실행 권한 및 정책 우회 실행](#실행-권한-및-정책-우회-실행)을 확인하세요.
+`git`이 없다면 GitHub 우측 상단의 Code, Download ZIP으로 받아 압축을 푼 뒤 실행하세요. 압축 해제 후 `./pocket` 실행 권한이 빠진 경우 등은 [실행 권한 및 직접 실행](#실행-권한-및-직접-실행)을 확인하세요.
 
-1. `./setup.sh`(Windows에서는 `.\setup.ps1`)가 `python3`, `node`, `cloudflared`(Windows에서는 `pywinpty` 포함)를 확인해 없는 도구를 `sudo`나 관리자 권한 없이 `./.bin/`에 격리 설치하고, `npm install`과 `config/pocket.config` 생성을 마칩니다.
-2. `./start.sh`(또는 `.\start.ps1`)가 로컬 서버와 Cloudflare HTTPS 암호화 터널을 띄우고 터미널에 QR 코드와 비밀번호를 출력합니다.
-3. 폰으로 QR 코드를 찍고 로그인합니다. 다음번부터는 `./start.sh` 또는 `.\start.ps1`만 실행하면 됩니다.
+1. `./pocket setup`(Windows에서는 `.\pocket.cmd setup`)이 `python3`, `node`, `cloudflared`(Windows에서는 `pywinpty` 포함)를 확인해 없는 도구를 `sudo`나 관리자 권한 없이 `./.bin/`에 격리 설치하고, `npm install`과 `config/pocket.config` 생성을 마칩니다.
+2. `./pocket start`(또는 `.\pocket.cmd start`)가 로컬 서버와 Cloudflare HTTPS 암호화 터널을 띄우고 터미널에 QR 코드와 비밀번호를 출력합니다.
+3. 폰으로 QR 코드를 찍고 로그인합니다. 다음번부터는 `./pocket start` 또는 `.\pocket.cmd start`만 실행하면 됩니다.
 
 ## 명령어
 
-| macOS / Linux / WSL2 | Windows (PowerShell) | 설명 |
+| macOS / Linux / WSL2 | Windows (CMD / PowerShell) | 설명 |
 | --- | --- | --- |
-| `./setup.sh` | `.\setup.ps1` | 최초 설치 및 초기 설정 (포트·비밀번호·알림 변경 시 재실행) |
-| `./start.sh` | `.\start.ps1` | 포그라운드 실행 및 QR 코드 출력 (`Ctrl+C`로 종료) |
-| `./start-daemon.sh` | `.\start-daemon.ps1` | 백그라운드(데몬) 실행 (`--daemon` / `-Daemon`과 동일) |
-| `./reload.sh` | `.\reload.ps1` | 실행 중인 Cloudflare 터널 URL은 유지한 채 `server.mjs`만 재시작 |
-| `./stop.sh` | `.\stop.ps1` | 백그라운드 서버 및 터널 종료 |
-| `./status.sh` | `.\status.ps1` | 서버·터널 상태 및 현재 접속 URL 확인 (`--qr` / `-Qr`로 QR 코드 재출력) |
+| `./pocket setup` | `.\pocket.cmd setup` | 최초 설치 및 초기 설정 (포트·비밀번호·알림 변경 시 재실행) |
+| `./pocket start` | `.\pocket.cmd start` | 포그라운드 실행 및 QR 코드 출력 (`Ctrl+C`로 종료) |
+| `./pocket daemon` | `.\pocket.cmd daemon` | 백그라운드(데몬) 실행 |
+| `./pocket reload` | `.\pocket.cmd reload` | 실행 중인 Cloudflare 터널 URL은 유지한 채 `server.mjs`만 재시작 |
+| `./pocket stop` | `.\pocket.cmd stop` | 백그라운드 서버 및 터널 종료 |
+| `./pocket status` | `.\pocket.cmd status` | 서버·터널 상태 및 현재 접속 URL 확인 (`--qr` / `-Qr`로 QR 코드 재출력) |
+| `./pocket help` | `.\pocket.cmd help` | 사용 가능한 명령어 및 옵션 안내 출력 |
 
-스크립트 실행이 막히거나 권한 오류가 나면 [실행 권한 및 정책 우회 실행](#실행-권한-및-정책-우회-실행)을 확인하세요.
+Node.js가 이미 설치된 환경에서는 npm 스크립트(`npm run setup`, `npm run tunnel`, `npm run daemon`, `npm run reload`, `npm run stop`, `npm run status`)로도 같은 명령을 실행할 수 있습니다.
+
+실행 권한 오류가 나면 [실행 권한 및 직접 실행](#실행-권한-및-직접-실행)을 확인하세요.
 
 ## 주요 기능
 
@@ -128,7 +131,7 @@ cd pocket-agent
 
 ## 설정
 
-`./setup.sh` 또는 `.\setup.ps1`을 다시 실행하거나 `config/pocket.config`를 직접 수정해 설정을 바꿀 수 있습니다([`config/pocket.config.example`](./config/pocket.config.example) 참고).
+`./pocket setup` 또는 `.\pocket.cmd setup`을 다시 실행하거나 `config/pocket.config`를 직접 수정해 설정을 바꿀 수 있습니다([`config/pocket.config.example`](./config/pocket.config.example) 참고).
 
 ### `config/pocket.config` 항목
 
@@ -143,7 +146,7 @@ cd pocket-agent
 
 ### 시작 시 접속 URL 알림
 
-`./setup.sh`·`.\setup.ps1` 또는 `config/pocket.config`에 채널을 설정하면 데몬 시작 시 새 HTTPS URL을 메신저로 받을 수 있습니다.
+`./pocket setup`·`.\pocket.cmd setup` 또는 `config/pocket.config`에 채널을 설정하면 데몬 시작 시 새 HTTPS URL을 메신저로 받을 수 있습니다.
 
 | 채널 | 설정 변수 |
 | --- | --- |
@@ -160,7 +163,7 @@ cd pocket-agent
 - `config/pocket.config` (필수): 포트, 로그인 비밀번호, `POCKET_AGENT_SESSION_SECRET`(유지 시 기존 브라우저 로그인 상태 유지), `DEFAULT_CWD`, `UPLOAD_DIR`, 알림 키 저장
 - `config/proxies.json` (선택): `/proxies`에서 등록한 리버스 프록시 목록
 
-새 PC로 옮길 때는 두 파일을 새 `pocket-agent/config/`에 복사한 뒤 `./setup.sh` 또는 `.\setup.ps1`(재설정 질문에서 기존 파일 유지)을 실행하면 됩니다.
+새 PC로 옮길 때는 두 파일을 새 `pocket-agent/config/`에 복사한 뒤 `./pocket setup` 또는 `.\pocket.cmd setup`(재설정 질문에서 기존 파일 유지)을 실행하면 됩니다.
 
 새 UI 언어를 추가하려면 [`public/locales/en.json`](./public/locales/en.json)을 `public/locales/<코드>.json`(예: `ja.json`)으로 복사하고 `"_meta": { "name": "日本語" }`와 문구를 번역한 뒤 새로고침하세요.
 
@@ -177,7 +180,7 @@ cd pocket-agent
 | `cloudflared` | PC에서 Cloudflare Edge로 아웃바운드 암호화 터널을 열어 NAT, CGNAT, 방화벽 뒤에서도 인바운드 포트 없이 임시 `*.trycloudflare.com` HTTPS URL 발급 |
 | `pty/pty_helper.py` | macOS/Linux에서는 POSIX PTY, Windows에서는 `pywinpty` ConPTY로 로컬 셸(`zsh`, `bash`, `pwsh`, `powershell`) 실행 |
 | `server.mjs` | `127.0.0.1`에만 바인딩되어 인증된 터미널 WebSocket, 파일 미리보기·업로드(`/api/file`, `/api/upload`), 로컬 리버스 프록시 제공 |
-| 데몬 스크립트 | `./start-daemon.sh` / `.\start-daemon.ps1`이 `.run/`에 PID와 로그를 기록하고 알림 전송, `reload`·`status`·`stop`으로 관리 |
+| 데몬 스크립트 | `./pocket daemon` / `.\pocket.cmd daemon`이 `.run/`에 PID와 로그를 기록하고 알림 전송, `reload`·`status`·`stop`으로 관리 |
 
 ## 보안
 
@@ -193,47 +196,42 @@ cd pocket-agent
 
 ## 문제 해결
 
-### 실행 권한 및 정책 우회 실행
+### 실행 권한 및 직접 실행
 
-모든 `.sh` 파일은 git에 실행 권한(`100755`)이 포함되어 있어 macOS와 Linux에서는 `git clone`과 일반적인 ZIP 해제 모두 별도 `chmod` 없이 실행됩니다. 압축 도구에 의해 권한이 빠져 `Permission denied`가 뜨면 `chmod +x *.sh`를 한 번 실행하세요.
+`pocket`과 `scripts/unix/` 안의 파일은 git에 실행 권한(`100755`)이 포함되어 있어 macOS와 Linux에서는 `git clone`과 일반적인 ZIP 해제 모두 별도 `chmod` 없이 실행됩니다. 압축 도구에 의해 권한이 빠져 `Permission denied`가 뜨면 `chmod +x pocket scripts/unix/*.sh`를 한 번 실행하거나 `bash pocket <명령>`으로 바로 실행할 수 있습니다.
 
-Windows PowerShell은 기본 정책(`Restricted`)상 `git clone` 후에도 `.ps1` 실행이 막히며, 브라우저로 받은 ZIP에는 인터넷 차단 표시가 추가됩니다. 관리자 권한 없이 현재 사용자 계정에 한 번만 허용하려면 아래 두 줄을 실행하세요.
-
-```powershell
-Unblock-File *.ps1
-Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
-```
+Windows에서는 `.\pocket.cmd`가 내부적으로 `powershell.exe -NoProfile -ExecutionPolicy Bypass`로 실행하므로 `Set-ExecutionPolicy`나 `Unblock-File` 설정 없이 CMD·PowerShell 어느 쪽에서도 바로 동작합니다(ZIP 압축 해제 폴더 포함).
 
 <details>
-<summary>권한이나 실행 정책을 바꾸지 않고 바로 실행하기</summary>
+<summary>scripts/ 아래 개별 스크립트 직접 실행하기</summary>
 
-macOS / Linux / WSL2:
+macOS / Linux / WSL2 (`scripts/unix/`):
 
 ```bash
-bash setup.sh
-bash start.sh
-bash start-daemon.sh
-bash reload.sh
-bash stop.sh
-bash status.sh        # 또는: bash status.sh --qr
+bash scripts/unix/setup.sh
+bash scripts/unix/start.sh
+bash scripts/unix/start-daemon.sh
+bash scripts/unix/reload.sh
+bash scripts/unix/stop.sh
+bash scripts/unix/status.sh        # 또는: bash scripts/unix/status.sh --qr
 ```
 
-Windows (PowerShell):
+Windows (`scripts/windows/`):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\setup.ps1
-powershell -ExecutionPolicy Bypass -File .\start.ps1
-powershell -ExecutionPolicy Bypass -File .\start-daemon.ps1
-powershell -ExecutionPolicy Bypass -File .\reload.ps1
-powershell -ExecutionPolicy Bypass -File .\stop.ps1
-powershell -ExecutionPolicy Bypass -File .\status.ps1        # 또는: ... -File .\status.ps1 -Qr
+powershell -ExecutionPolicy Bypass -File .\scripts\windows\setup.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\windows\start.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\windows\start-daemon.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\windows\reload.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\windows\stop.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\windows\status.ps1        # 또는: ... -Qr
 ```
 
 </details>
 
 ### 시작 직후 접속 시 서버를 찾을 수 없을 때
 
-새로 발급된 `*.trycloudflare.com` 서브도메인은 DNS 전파에 10~20초 정도 걸릴 수 있습니다. 폰에서 "서버를 찾을 수 없습니다"가 뜨면 잠시 기다린 뒤 Wi-Fi/셀룰러(또는 비행기 모드)를 전환해 폰 DNS 캐시를 갱신하고, `./status.sh` 또는 `.\status.ps1`로 서버와 터널이 모두 `running`인지 확인하세요.
+새로 발급된 `*.trycloudflare.com` 서브도메인은 DNS 전파에 10~20초 정도 걸릴 수 있습니다. 폰에서 "서버를 찾을 수 없습니다"가 뜨면 잠시 기다린 뒤 Wi-Fi/셀룰러(또는 비행기 모드)를 전환해 폰 DNS 캐시를 갱신하고, `./pocket status` 또는 `.\pocket.cmd status`로 서버와 터널이 모두 `running`인지 확인하세요.
 
 ### PC 절전으로 세션이 멈출 때
 
@@ -241,12 +239,12 @@ Pocket Agent는 OS 전원 정책을 임의로 바꾸지 않습니다. PC가 유�
 
 | 환경 | 설정 또는 실행 방법 |
 | --- | --- |
-| macOS | 시스템 설정 > 배터리 또는 에너지 > "전원 어댑터 사용 시 디스플레이가 꺼져 있을 때 자동으로 잠자기 방지" 켜기 (상시 서버는 `sudo pmset -c sleep 0`, 일회성 실행은 `caffeinate -i ./start.sh` 또는 `caffeinate -s ./start.sh`) |
-| Linux | 전원 설정에서 자동 절전 끄기 또는 `systemd-inhibit --what=idle ./start.sh`로 실행 |
+| macOS | 시스템 설정 > 배터리 또는 에너지 > "전원 어댑터 사용 시 디스플레이가 꺼져 있을 때 자동으로 잠자기 방지" 켜기 (상시 서버는 `sudo pmset -c sleep 0`, 일회성 실행은 `caffeinate -i ./pocket start` 또는 `caffeinate -s ./pocket start`) |
+| Linux | 전원 설정에서 자동 절전 끄기 또는 `systemd-inhibit --what=idle ./pocket start`로 실행 |
 | Windows / WSL2 | 전원 및 절전 설정에서 전원 연결 시 절전 모드를 '안 함'으로 설정 |
 
 ## 라이선스
 
-macOS, Linux/WSL2, Windows를 지원하며, 필요한 도구가 없으면 `./setup.sh` 또는 `.\setup.ps1`이 `./.bin/`에 격리 설치합니다.
+macOS, Linux/WSL2, Windows를 지원하며, 필요한 도구가 없으면 `./pocket setup` 또는 `.\pocket.cmd setup`이 `./.bin/`에 격리 설치합니다.
 
 [MIT License](./LICENSE)로 배포됩니다. 서드파티 라이브러리, 폰트, 컬러 프리셋 출처는 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)에 정리되어 있습니다.

@@ -9,9 +9,10 @@ $ProgressPreference = "SilentlyContinue"
 try {
   [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 } catch {}
-Set-Location $PSScriptRoot
+$RootDir = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+Set-Location $RootDir
 
-$LocalBinDir = Join-Path $PSScriptRoot ".bin"
+$LocalBinDir = Join-Path $RootDir ".bin"
 $VenvDir = Join-Path $LocalBinDir "venv"
 $PythonBinDir = Join-Path $LocalBinDir "python"
 $NodeBinDir = Join-Path $LocalBinDir "node"
@@ -304,7 +305,7 @@ if ($NeedPython -or $NeedWinpty -or $NeedNode -or $NeedCf) {
     $doLocal = $true
   } else {
     Write-Host "Install missing tools locally into .\.bin\ (no admin required, isolated)?"
-    Write-Host "Choose 'n' to exit, install them yourself, and re-run .\setup.ps1."
+    Write-Host "Choose 'n' to exit, install them yourself, and re-run .\pocket.cmd setup."
     $reply = Read-Host "Proceed with local install? [Y/n]"
     if ([string]::IsNullOrWhiteSpace($reply) -or $reply -match "^[Yy]") {
       $doLocal = $true
@@ -317,7 +318,7 @@ if ($NeedPython -or $NeedWinpty -or $NeedNode -or $NeedCf) {
     if ($NeedNode)   { Install-NodeLocal }
     if ($NeedCf)     { Install-CloudflaredLocal }
   } else {
-    Write-Error "Please install the missing tools manually and re-run .\setup.ps1 (or run: .\setup.ps1 -AutoInstall)."
+    Write-Error "Please install the missing tools manually and re-run .\pocket.cmd setup (or run: .\pocket.cmd setup -AutoInstall)."
     exit 1
   }
 }
@@ -327,7 +328,7 @@ Write-Host ("  [OK] python      : {0} (Python {1})" -f $PythonCmd, $pyVer)
 Write-Host ("  [OK] node        : {0} ({1})" -f (Get-Command node).Source, (& node -v))
 Write-Host ("  [OK] cloudflared : {0}" -f (Get-Command cloudflared).Source)
 
-if (-not (Test-Path (Join-Path $PSScriptRoot "node_modules"))) {
+if (-not (Test-Path (Join-Path $RootDir "node_modules"))) {
   Write-Host "[setup.ps1] Installing npm packages..."
   $prevPref = $ErrorActionPreference
   $ErrorActionPreference = "Continue"
@@ -342,7 +343,7 @@ if (-not (Test-Path (Join-Path $PSScriptRoot "node_modules"))) {
   Write-Host "  [OK] node_modules: ready"
 }
 
-$EnvFile = Join-Path $PSScriptRoot "config\pocket.config"
+$EnvFile = Join-Path $RootDir "config\pocket.config"
 $WriteConfig = $true
 
 if (Test-Path $EnvFile) {
@@ -439,4 +440,4 @@ if ($WriteConfig) {
 }
 
 Write-Host ""
-Write-Host "Setup ready! Start anytime with: .\start.ps1  (or .\start-daemon.ps1)"
+Write-Host "Setup ready! Start anytime with: .\pocket.cmd start  (or .\pocket.cmd daemon)"

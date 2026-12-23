@@ -1,15 +1,16 @@
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
-Set-Location $PSScriptRoot
+$RootDir = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+Set-Location $RootDir
 
-$LocalBinDir = Join-Path $PSScriptRoot ".bin"
+$LocalBinDir = Join-Path $RootDir ".bin"
 $env:PATH = "$(Join-Path $LocalBinDir 'venv\Scripts');$(Join-Path $LocalBinDir 'python');$(Join-Path $LocalBinDir 'node');$LocalBinDir;$env:PATH"
 
-$EnvFile = Join-Path $PSScriptRoot "config\pocket.config"
+$EnvFile = Join-Path $RootDir "config\pocket.config"
 if (-not (Get-Command node -ErrorAction SilentlyContinue) -or
-    -not (Test-Path (Join-Path $PSScriptRoot "node_modules")) -or
+    -not (Test-Path (Join-Path $RootDir "node_modules")) -or
     -not (Test-Path $EnvFile)) {
-  Write-Error "Initial setup is not complete. Please run .\setup.ps1 first."
+  Write-Error "Initial setup is not complete. Please run .\pocket.cmd setup first."
   exit 1
 }
 
@@ -27,7 +28,7 @@ if ($CliPort) { $env:PORT = $CliPort }
 if (-not $env:PORT) { $env:PORT = "3789" }
 $Port = $env:PORT
 
-$RunDir = Join-Path $PSScriptRoot ".run"
+$RunDir = Join-Path $RootDir ".run"
 New-Item -ItemType Directory -Force -Path $RunDir | Out-Null
 $ServerPidFile = Join-Path $RunDir "server.pid"
 $TunnelPidFile = Join-Path $RunDir "tunnel.pid"
@@ -56,7 +57,7 @@ Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction SilentlyC
 Write-Host "[reload.ps1] Starting server on 127.0.0.1:$Port..."
 $NodeExe = (Get-Command node).Source
 $serverProc = Start-Process -FilePath $NodeExe -ArgumentList @("server.mjs") `
-  -WorkingDirectory $PSScriptRoot -WindowStyle Hidden `
+  -WorkingDirectory $RootDir -WindowStyle Hidden `
   -RedirectStandardOutput $ServerLog -RedirectStandardError $ServerErrLog -PassThru
 $serverProc.Id | Set-Content -Path $ServerPidFile -Encoding ASCII
 
@@ -109,6 +110,6 @@ if ($tunnelPid) {
   Write-Host "  Tunnel     : running (PID $tunnelPid, untouched)"
   Write-Host ("  Public URL : {0}" -f $(if ($publicUrl) { $publicUrl } else { "(check .run\tunnel.log)" }))
 } else {
-  Write-Host "  Tunnel     : not running (use .\start.ps1 or .\start-daemon.ps1)"
+  Write-Host "  Tunnel     : not running (use .\pocket.cmd start or .\pocket.cmd daemon)"
 }
 Write-Host "=========================================================="

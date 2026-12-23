@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-cd "$(dirname "$0")"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+cd "$ROOT_DIR"
 
 DAEMON_MODE=false
 AUTO_RETRY=false
@@ -35,7 +37,7 @@ fi
 [[ ! -d "node_modules" || ! -f "config/pocket.config" ]] && NEED_SETUP=true
 
 if [[ "$NEED_SETUP" == "true" ]]; then
-  echo "Error: Initial setup is not complete. Please run ./setup.sh first." >&2
+  echo "Error: Initial setup is not complete. Please run ./pocket setup first." >&2
   exit 1
 fi
 
@@ -151,7 +153,7 @@ cleanup() {
   fi
   echo ""
   echo "[start.sh] Shutting down..."
-  ./stop.sh >/dev/null 2>&1 || true
+  bash "${SCRIPT_DIR}/stop.sh" >/dev/null 2>&1 || true
 }
 trap cleanup INT TERM EXIT
 
@@ -282,7 +284,7 @@ echo "  Local URL  : http://127.0.0.1:${PORT}"
 echo "  Password   : ${POCKET_AGENT_PASSWORD:-}"
 if [[ "$DAEMON_MODE" == "true" ]]; then
   echo "  Mode       : background (--daemon)"
-  echo "  Stop with  : ./stop.sh"
+  echo "  Stop with  : ./pocket stop"
 else
   echo "  Press Ctrl+C to stop"
 fi

@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-cd "$(dirname "$0")"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+cd "$ROOT_DIR"
 
 LOCAL_BIN_DIR="$(pwd)/.bin"
 export PATH="${LOCAL_BIN_DIR}/python/bin:${LOCAL_BIN_DIR}/node/bin:${LOCAL_BIN_DIR}:${PATH}"
@@ -17,11 +19,11 @@ has_working_python3() {
 }
 
 if ! has_working_python3 || ! command -v node >/dev/null 2>&1; then
-  echo "Error: python3 and node are required. Please run ./setup.sh first." >&2
+  echo "Error: python3 and node are required. Please run ./pocket setup first." >&2
   exit 1
 fi
 if [[ ! -d "node_modules" || ! -f "config/pocket.config" ]]; then
-  echo "Error: Initial setup is not complete. Please run ./setup.sh first." >&2
+  echo "Error: Initial setup is not complete. Please run ./pocket setup first." >&2
   exit 1
 fi
 
@@ -155,6 +157,6 @@ if [[ -n "$TUNNEL_PID" ]]; then
   echo "  Tunnel     : running (PID ${TUNNEL_PID}, untouched)"
   echo "  Public URL : ${PUBLIC_URL:-'(check .run/tunnel.log)'}"
 else
-  echo "  Tunnel     : not running (use ./start.sh or ./start-daemon.sh)"
+  echo "  Tunnel     : not running (use ./pocket start or ./pocket daemon)"
 fi
 echo "=========================================================="

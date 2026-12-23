@@ -5,13 +5,14 @@ param(
 
 $ErrorActionPreference = "SilentlyContinue"
 $ProgressPreference = "SilentlyContinue"
-Set-Location $PSScriptRoot
+$RootDir = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+Set-Location $RootDir
 
-$LocalBinDir = Join-Path $PSScriptRoot ".bin"
+$LocalBinDir = Join-Path $RootDir ".bin"
 $env:PATH = "$(Join-Path $LocalBinDir 'node');$LocalBinDir;$env:PATH"
 
 $CliPort = $env:PORT
-$EnvFile = Join-Path $PSScriptRoot "config\pocket.config"
+$EnvFile = Join-Path $RootDir "config\pocket.config"
 if (Test-Path $EnvFile) {
   foreach ($line in Get-Content $EnvFile) {
     $t = $line.Trim()
@@ -25,7 +26,7 @@ if (Test-Path $EnvFile) {
 }
 $Port = if ($CliPort) { $CliPort } elseif ($env:PORT) { $env:PORT } else { "3789" }
 
-$RunDir = Join-Path $PSScriptRoot ".run"
+$RunDir = Join-Path $RootDir ".run"
 $ServerPidFile = Join-Path $RunDir "server.pid"
 $TunnelPidFile = Join-Path $RunDir "tunnel.pid"
 $TunnelLog = Join-Path $RunDir "tunnel.log"

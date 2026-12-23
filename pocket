@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
+UNIX_DIR="${ROOT_DIR}/scripts/unix"
+
+print_help() {
+  cat <<'EOF'
+Usage: ./pocket <command> [options]
+
+Commands:
+  setup          Initial setup, or reconfigure port, password, or alerts
+                   (--auto-install, --defaults)
+  start          Start server and Cloudflare tunnel in foreground (--retry)
+  daemon         Start server and Cloudflare tunnel in background (--retry)
+  reload         Restart server.mjs while keeping the active tunnel URL
+  stop           Stop background server and tunnel
+  status         Show server/tunnel status and current URL (--qr)
+  help           Show this help message
+EOF
+}
+
+CMD="${1:-help}"
+if [[ $# -gt 0 ]]; then
+  shift
+fi
+
+case "$CMD" in
+  setup)
+    exec bash "${UNIX_DIR}/setup.sh" "$@"
+    ;;
+  start)
+    exec bash "${UNIX_DIR}/start.sh" "$@"
+    ;;
+  daemon|start-daemon)
+    exec bash "${UNIX_DIR}/start-daemon.sh" "$@"
+    ;;
+  reload)
+    exec bash "${UNIX_DIR}/reload.sh" "$@"
+    ;;
+  stop)
+    exec bash "${UNIX_DIR}/stop.sh" "$@"
+    ;;
+  status)
+    exec bash "${UNIX_DIR}/status.sh" "$@"
+    ;;
+  help|-h|--help)
+    print_help
+    exit 0
+    ;;
+  *)
+    echo "Unknown command: ${CMD}" >&2
+    echo "" >&2
+    print_help >&2
+    exit 1
+    ;;
+esac

@@ -1,7 +1,8 @@
 $ErrorActionPreference = "SilentlyContinue"
-Set-Location $PSScriptRoot
+$RootDir = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+Set-Location $RootDir
 
-$RunDir = Join-Path $PSScriptRoot ".run"
+$RunDir = Join-Path $RootDir ".run"
 $ServerPidFile = Join-Path $RunDir "server.pid"
 $TunnelPidFile = Join-Path $RunDir "tunnel.pid"
 

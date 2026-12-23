@@ -4,13 +4,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "setup": "./setup.sh",
+    "setup": "node scripts/run.mjs setup",
     "start": "node server.mjs",
-    "tunnel": "./start.sh",
-    "daemon": "./start-daemon.sh",
-    "reload": "./reload.sh",
-    "stop": "./stop.sh",
-    "status": "./status.sh"
+    "tunnel": "node scripts/run.mjs start",
+    "daemon": "node scripts/run.mjs daemon",
+    "reload": "node scripts/run.mjs reload",
+    "stop": "node scripts/run.mjs stop",
+    "status": "node scripts/run.mjs status"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.10.0",
