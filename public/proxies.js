@@ -14,6 +14,14 @@ const proxyViewerFrame = document.getElementById('proxy-viewer-frame');
 
 let proxyHistoryPushed = false;
 let currentProxyFullUrl = '';
+let proxyViewerOpener = null;
+
+window.applySavedUiTheme?.();
+window.addEventListener('storage', (e) => {
+  if (e.key === 'wt_term_prefs') {
+    window.applySavedUiTheme?.();
+  }
+});
 function isStandalonePwa() {
   return (
     window.matchMedia('(display-mode: standalone)').matches ||
@@ -33,6 +41,7 @@ function openProxyOverlay(url, label) {
     proxyViewerTitle.title = fullUrl;
   }
   proxyViewerFrame.src = url;
+  proxyViewerOpener = document.activeElement;
   proxyViewerOverlay.classList.remove('hidden');
   if (!proxyHistoryPushed) {
     try {
@@ -40,6 +49,7 @@ function openProxyOverlay(url, label) {
       proxyHistoryPushed = true;
     } catch {}
   }
+  proxyViewerBackBtn?.focus();
 }
 
 function closeProxyOverlay(fromPopState = false) {
@@ -49,6 +59,10 @@ function closeProxyOverlay(fromPopState = false) {
     proxyHistoryPushed = false;
     try { history.back(); } catch {}
   }
+  if (proxyViewerOpener && proxyViewerOpener.isConnected && typeof proxyViewerOpener.focus === 'function') {
+    proxyViewerOpener.focus();
+  }
+  proxyViewerOpener = null;
 }
 
 proxyViewerBackBtn?.addEventListener('click', () => closeProxyOverlay(false));

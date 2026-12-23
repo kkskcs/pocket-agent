@@ -1331,32 +1331,65 @@ function getSessionCandidateCwds(session) {
 
     if (req.method === 'GET' && pathname === '/api/file') {
       try {
-        let rawPath = url.searchParams.get('path') || '';
+        let rawPath = (url.searchParams.get('path') || '').trim();
         const sessionId = url.searchParams.get('sessionId') || '';
         const forceDownload = url.searchParams.get('download') === '1';
 
-        if (rawPath.startsWith('file://')) rawPath = rawPath.slice(7);
-        try { rawPath = decodeURIComponent(rawPath); } catch {}
+        if (
+          rawPath.length >= 2 &&
+          ((rawPath.startsWith('"') && rawPath.endsWith('"')) ||
+            (rawPath.startsWith("'") && rawPath.endsWith("'")) ||
+            (rawPath.startsWith('`') && rawPath.endsWith('`')))
+        ) {
+          rawPath = rawPath.slice(1, -1).trim();
+        }
+        const wasFileUrl = /^file:\/\//i.test(rawPath);
+        if (wasFileUrl) {
+          if (/^file:\/\/\/[a-zA-Z]:[\\/]/i.test(rawPath)) {
+            rawPath = rawPath.slice(8);
+          } else {
+            rawPath = rawPath.slice(7);
+          }
+          try { rawPath = decodeURIComponent(rawPath); } catch {}
+        } else if (!/^[a-zA-Z]:\\/.test(rawPath)) {
+          rawPath = rawPath.replace(/\\ /g, ' ');
+        }
         rawPath = rawPath.replace(/#L\d+(?:-L?\d+)?$/i, '').replace(/:\d+(?::\d+)?$/, '');
         if (!rawPath) {
           return sendJson(res, 400, { error: 'Missing path' });
         }
 
         const session = sessionId ? sessions.get(sessionId) : null;
-        const expanded = rawPath.startsWith('~') ? path.join(HOME_DIR, rawPath.slice(1)) : rawPath;
-        let resolved;
-        if (path.isAbsolute(expanded)) {
-          resolved = path.resolve(expanded);
-        } else {
+        const resolveFromRaw = (candidateRaw) => {
+          const expanded = candidateRaw.startsWith('~')
+            ? path.join(HOME_DIR, candidateRaw.slice(1))
+            : candidateRaw;
+          if (path.isAbsolute(expanded)) {
+            return path.resolve(expanded);
+          }
           const candidateBases = getSessionCandidateCwds(session);
-          resolved = path.resolve(candidateBases[0], expanded);
+          let out = path.resolve(candidateBases[0], expanded);
           for (const base of candidateBases) {
             const candidate = path.resolve(base, expanded);
             if (fs.existsSync(candidate)) {
-              resolved = candidate;
+              out = candidate;
               break;
             }
           }
+          return out;
+        };
+
+        let resolved = resolveFromRaw(rawPath);
+        if (!wasFileUrl && rawPath.includes('%') && !fs.existsSync(resolved)) {
+          try {
+            const decoded = decodeURIComponent(rawPath);
+            if (decoded !== rawPath) {
+              const decodedResolved = resolveFromRaw(decoded);
+              if (fs.existsSync(decodedResolved)) {
+                resolved = decodedResolved;
+              }
+            }
+          } catch {}
         }
 
         if (!fs.existsSync(resolved)) {
@@ -1828,6 +1861,10 @@ server.on('upgrade', (req, socket, head) => {
 
 wss.on('connection', (ws, req, session) => {
   session.clients.add(ws);
+  ws.isAlive = true;
+  ws.on('pong', () => {
+    ws.isAlive = true;
+  });
 
   const reqUrl = new URL(req.url || '/', 'http://localhost');
   const since = Number(reqUrl.searchParams.get('since') || 0);
@@ -1860,10 +1897,18 @@ wss.on('connection', (ws, req, session) => {
   );
 
   ws.on('message', (raw) => {
+    ws.isAlive = true;
     let msg;
     try {
       msg = JSON.parse(raw.toString('utf8'));
     } catch {
+      return;
+    }
+
+    if (msg.type === 'ping') {
+      if (ws.readyState === 1) {
+        ws.send(JSON.stringify({ type: 'pong', ts: msg.ts || Date.now() }));
+      }
       return;
     }
 
@@ -1889,7 +1934,20 @@ wss.on('connection', (ws, req, session) => {
   });
 });
 
+const wsHeartbeatTimer = setInterval(() => {
+  for (const ws of wss.clients) {
+    if (ws.isAlive === false) {
+      try { ws.terminate(); } catch {}
+      continue;
+    }
+    ws.isAlive = false;
+    try { ws.ping(); } catch {}
+  }
+}, 25000);
+wsHeartbeatTimer.unref?.();
+
 function shutdown() {
+  clearInterval(wsHeartbeatTimer);
   for (const session of sessions.values()) {
     killSession(session);
   }

@@ -115,7 +115,8 @@ Node.js가 이미 설치된 환경에서는 npm 스크립트(`npm run setup`, `n
 | --- | --- | --- |
 | 절대경로 | `/Users/you/project/report.png`, `C:\Users\you\report.png` | 해당 경로 열기 (`$HOME` 또는 `UPLOAD_DIR` 내부) |
 | 홈 상대경로 | `~/Downloads/spec.pdf`, `~/notes/summary.md` | `$HOME` 기준으로 확장해 열기 |
-| 현재 셸 `cwd` 상대경로 | `src/app.tsx`, `config/pocket.config.example`, `.run/server.log` | 현재 셸의 실시간 `cwd` 기준 (없으면 세션 루트 폴백) |
+| 현재 셸 `cwd` 상대경로 | `src/app.tsx`, `docs/보고서.md`, `./My\ Docs/chart.png` | 현재 셸의 실시간 `cwd` 기준, 없으면 세션 루트 폴백 (비영어 및 `\ ` 이스케이프 공백 지원) |
+| 따옴표·백틱 감싼 경로 (공백 / 비영어) | `"/Users/you/My Docs/보고서 1.pdf"`, `` `./내 폴더/Makefile` ``, `"요약 최종.pdf"` | 따옴표/백틱을 벗겨 열기 지원 (`/` 또는 `\` 포함 경로는 폴더·무확장자 포함, 단일 파일명은 확장자 포함 시 인식) |
 | 줄·컬럼 번호 포함 | `src/server.ts:42`, `src/app.js:128:15` | `:줄:컬럼`을 제거한 뒤 파일 열기 |
 | `file://` URL | `file:///Users/you/project/index.html` | 로컬 파일 경로로 변환해 열기 |
 
@@ -131,8 +132,11 @@ Node.js가 이미 설치된 환경에서는 npm 스크립트(`npm run setup`, `n
 
 #### 사용 예시
 
+띄어쓰기나 한글이 포함된 경로는 에이전트에게 `"..."` 또는 백틱으로 감싸서 출력해 달라고 하면 경로 전체가 한 번에 링크로 잡힙니다.
+
 ```text
 "벤치마크 돌리고 차트 이미지를 ./out/bench.png 에 저장한 뒤 경로를 출력해줘."
+"요약본을 \"./out/월간 보고서.pdf\" 에 저장하고 따옴표로 감싼 경로를 출력해줘."
 "/tmp/pocket-agent-uploads/IMG_4821.PNG 이 화면에서 헤더 겹치는 문제 고쳐줘"
 "/tmp/pocket-agent-uploads/sales.csv 분석해서 차트를 ./out/sales.png 에 저장하고 경로 출력해줘"
 ```

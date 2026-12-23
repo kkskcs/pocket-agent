@@ -1,3 +1,5 @@
+param([switch]$Detached)
+
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 $RootDir = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
@@ -36,6 +38,42 @@ $ServerLog = Join-Path $RunDir "server.log"
 $ServerErrLog = Join-Path $RunDir "server.err.log"
 $TunnelLog = Join-Path $RunDir "tunnel.log"
 $TunnelErrLog = Join-Path $RunDir "tunnel.err.log"
+
+function Test-IsDescendantOfServer {
+  $serverPids = @()
+  if (Test-Path $ServerPidFile) {
+    $filePid = (Get-Content $ServerPidFile -ErrorAction SilentlyContinue | Select-Object -First 1)
+    if ($filePid -and $filePid.Trim() -match "^\d+$") {
+      $serverPids += [int]$filePid.Trim()
+    }
+  }
+  Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.CommandLine -like "*server.mjs*" } |
+    ForEach-Object { $serverPids += [int]$_.ProcessId }
+  if ($serverPids.Count -eq 0) { return $false }
+
+  $cur = $PID
+  for ($hop = 0; $hop -lt 32 -and $cur -gt 1; $hop++) {
+    if ($serverPids -contains $cur) { return $true }
+    $proc = Get-CimInstance Win32_Process -Filter "ProcessId = $cur" -ErrorAction SilentlyContinue
+    if (-not $proc -or -not $proc.ParentProcessId -or $proc.ParentProcessId -eq $cur) { break }
+    $cur = [int]$proc.ParentProcessId
+  }
+  return $false
+}
+
+if (-not $Detached -and (Test-IsDescendantOfServer)) {
+  Write-Host "[reload.ps1] Running inside an active Pocket Agent session; detaching reload..."
+  Start-Process -FilePath "powershell.exe" `
+    -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$PSCommandPath`"", "-Detached") `
+    -WorkingDirectory $RootDir -WindowStyle Hidden | Out-Null
+  Write-Host "[reload.ps1] Detached reload started. Reconnect in a few seconds."
+  exit 0
+}
+
+if ($Detached) {
+  Start-Sleep -Milliseconds 250
+}
 
 Write-Host "[reload.ps1] Stopping server (keeping tunnel intact)..."
 

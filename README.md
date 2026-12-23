@@ -115,7 +115,8 @@ If `./pocket` cannot run after extracting a ZIP, see [Script permissions and dir
 | --- | --- | --- |
 | Absolute path | `/Users/you/project/report.png`, `C:\Users\you\report.png` | Direct path inside `$HOME` or `UPLOAD_DIR` |
 | Home-relative | `~/Downloads/spec.pdf`, `~/notes/summary.md` | Expanded from `$HOME` |
-| Live shell `cwd` relative | `src/app.tsx`, `config/pocket.config.example`, `.run/server.log` | Resolved against the shell's current `cwd`, falling back to session root |
+| Live shell `cwd` relative | `src/app.tsx`, `docs/보고서.md`, `./My\ Docs/chart.png` | Resolved against the shell's current `cwd`, falling back to session root (supports Unicode and `\ ` escaped spaces) |
+| Quoted or backtick paths (spaces / Unicode) | `"/Users/you/My Docs/report 1.pdf"`, `` `./my folder/Makefile` ``, `"summary final.pdf"` | Strips quotes/backticks; supports spaces and non-English names for paths with `/` or `\` (including folders or extensionless files) and single filenames with an extension |
 | Line / column suffix | `src/server.ts:42`, `src/app.js:128:15` | Strips `:line:col` before opening |
 | `file://` URL | `file:///Users/you/project/index.html` | Converts to a local file path |
 
@@ -131,8 +132,11 @@ If `./pocket` cannot run after extracting a ZIP, see [Script permissions and dir
 
 #### Example prompts
 
+When asking an agent to print paths that contain spaces or non-English characters, ask it to wrap them in `"..."` or backticks so tapping opens the full path cleanly:
+
 ```text
 "Run the benchmark, save a PNG chart to ./out/bench.png, and print the file path."
+"Save the summary to \"./out/monthly report.pdf\" and print the quoted path."
 "Fix the overlapping header in /tmp/pocket-agent-uploads/IMG_4821.PNG"
 "Analyze /tmp/pocket-agent-uploads/sales.csv, save a chart to ./out/sales.png, and print the path"
 ```

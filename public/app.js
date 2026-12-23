@@ -298,8 +298,67 @@ function flushHangul(ctx) {
   updateImePreview('');
 }
 
-const FILE_PATH_REGEX =
-  /(?:file:\/\/\/[^\s)"'<>]+|[a-zA-Z]:\\[^\s)"'<>]+|(?<![:/\w.-])\/[a-zA-Z0-9._-]+(?:\/[^\s)"'<>]+)+|~\/[^\s)"'<>]+|(?<![:/\w.-])(?:\.\.?\/)?\.?[a-zA-Z0-9_-][a-zA-Z0-9._-]*(?:\/[a-zA-Z0-9._-]+)+(?::\d+(?::\d+)?)?|(?<![:/\w.-])(?:\.?[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\.[a-zA-Z][a-zA-Z0-9]{0,15}|\.[a-zA-Z][a-zA-Z0-9._-]{1,30})(?::\d+(?::\d+)?)?(?![\w./-]))/g;
+const UNQUOTED_FILE_PATH_REGEX =
+  /(?:file:\/\/\/[^\s)"'`<>]+|[a-zA-Z]:\\[^\s)"'`<>]+|(?<![:/\p{L}\p{N}._-])\/[\p{L}\p{N}._-]+(?:\/(?:\\ |[^\s)"'`<>])+)+|~\/(?:\\ |[^\s)"'`<>])+|(?<![:/\p{L}\p{N}._-])(?:\.\.?\/)?\.?[\p{L}\p{N}_-](?:\\ |[\p{L}\p{N}._-])*(?:\/(?:\\ |[\p{L}\p{N}._-])+)+(?::\d+(?::\d+)?)?|(?<![:/\p{L}\p{N}._-])(?:\.?[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*\.[a-zA-Z][a-zA-Z0-9]{0,15}|\.[a-zA-Z][a-zA-Z0-9._-]{1,30})(?::\d+(?::\d+)?)?(?![\p{L}\p{N}/-]|\.(?=[\p{L}\p{N}_-])))/gu;
+
+function isValidQuotedFilePath(inner) {
+  if (!inner || inner.length < 2 || inner.length > 260) return false;
+  if (inner.trim() !== inner) return false;
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//i.test(inner) && !/^file:\/\/\//i.test(inner)) {
+    return false;
+  }
+  if (/^(?:file:\/\/\/|[a-zA-Z]:[\\/]|~\/|\.\.?\/|\/[^\s/])/i.test(inner)) {
+    return !/[<>|]/.test(inner);
+  }
+  if (/[/\\]/.test(inner)) {
+    if (inner.startsWith('//') || /^[/\\]|[/\\]$/.test(inner)) return false;
+    if (/\s[/\\]\s/.test(inner) || /[?!<>|]/.test(inner)) return false;
+    const parts = inner.split(/[/\\]/);
+    return parts.length >= 2 && parts.every((seg) => seg.trim().length > 0);
+  }
+  if (/\. /.test(inner)) return false;
+  return /^[^\\/:*?"<>|]+?\.[a-zA-Z][a-zA-Z0-9]{0,15}(?::\d+(?::\d+)?)?$/.test(inner);
+}
+
+function findFilePathsInText(text) {
+  const blocked = [];
+  const urlRe = /https?:\/\/[^\s)"'`<>]+/gi;
+  let m;
+  while ((m = urlRe.exec(text)) !== null) {
+    blocked.push([m.index, m.index + m[0].length]);
+  }
+
+  const results = [];
+  const quotedRe = /(['"`])([^'"`\r\n]{2,260})\1/g;
+  while ((m = quotedRe.exec(text)) !== null) {
+    const inner = m[2];
+    if (!isValidQuotedFilePath(inner)) continue;
+    const outerStart = m.index;
+    const outerEnd = m.index + m[0].length;
+    blocked.push([outerStart, outerEnd]);
+    results.push({
+      start: outerStart + 1,
+      end: outerStart + 1 + inner.length,
+      raw: inner,
+    });
+  }
+
+  const overlapsBlocked = (start, end) =>
+    blocked.some(([bStart, bEnd]) => start < bEnd && end > bStart);
+
+  const unquotedRe = new RegExp(UNQUOTED_FILE_PATH_REGEX.source, 'gu');
+  while ((m = unquotedRe.exec(text)) !== null) {
+    const raw = m[0].replace(/[.,;:]+$/, '');
+    if (!raw) continue;
+    const start = m.index;
+    const end = start + raw.length;
+    if (overlapsBlocked(start, end)) continue;
+    results.push({ start, end, raw });
+  }
+
+  results.sort((a, b) => a.start - b.start);
+  return results;
+}
 
 function isHardPathContinuation(prevLine, nextLine) {
   if (!prevLine || !nextLine) return false;
@@ -308,10 +367,10 @@ function isHardPathContinuation(prevLine, nextLine) {
   const nextRaw = nextLine.translateToString(true);
   const nextTrimmed = nextRaw.replace(/^[\s│]+/, '');
   if (!prevTrimmed || !nextTrimmed) return false;
-  if (!/(?:file:\/\/\/|(?<![:/\w.-])\/[a-zA-Z0-9._-]+\/|~\/|[a-zA-Z0-9_-]+\/)[a-zA-Z0-9._/@:-]*$/.test(prevTrimmed)) {
+  if (!/(?:file:\/\/\/|[a-zA-Z]:\\|(?<![:/\p{L}\p{N}._-])\/[\p{L}\p{N}._-]+\/|~\/|[\p{L}\p{N}_-]+\/)[\p{L}\p{N}._/@:-]*$/u.test(prevTrimmed)) {
     return false;
   }
-  return /^[a-zA-Z0-9._/@:-]+/.test(nextTrimmed);
+  return /^[\p{L}\p{N}._/@:-]+/u.test(nextTrimmed);
 }
 
 function extractWrappedBlock(buf, bufferLineNumber) {
@@ -388,6 +447,7 @@ let currentViewerFileUrl = '';
 let currentViewerFileName = '';
 let cachedShareFile = null;
 let viewerTextMode = false;
+let fileViewerOpener = null;
 function pushModalHistory() {
   if (modalHistoryPushed) return;
   try {
@@ -445,6 +505,10 @@ function closeFileViewer(fromPopState = false) {
     modalHistoryPushed = false;
     try { history.back(); } catch {}
   }
+  if (fileViewerOpener && fileViewerOpener.isConnected && typeof fileViewerOpener.focus === 'function') {
+    fileViewerOpener.focus();
+  }
+  fileViewerOpener = null;
 }
 
 fileViewerBackBtn?.addEventListener('click', () => closeFileViewer(false));
@@ -561,12 +625,32 @@ function looksLikeBinary(bytes) {
 
 async function openLocalFile(rawPath, sessionId) {
   let cleaned = (rawPath || '').trim();
-  if (cleaned.startsWith('file://')) cleaned = cleaned.slice(7);
+  if (
+    cleaned.length >= 2 &&
+    ((cleaned.startsWith('"') && cleaned.endsWith('"')) ||
+      (cleaned.startsWith("'") && cleaned.endsWith("'")) ||
+      (cleaned.startsWith('`') && cleaned.endsWith('`')))
+  ) {
+    cleaned = cleaned.slice(1, -1).trim();
+  }
+  const wasFileUrl = /^file:\/\//i.test(cleaned);
+  if (wasFileUrl) {
+    if (/^file:\/\/\/[a-zA-Z]:[\\/]/i.test(cleaned)) {
+      cleaned = cleaned.slice(8);
+    } else {
+      cleaned = cleaned.slice(7);
+    }
+    try {
+      cleaned = decodeURIComponent(cleaned);
+    } catch {}
+  } else if (!/^[a-zA-Z]:\\/.test(cleaned)) {
+    cleaned = cleaned.replace(/\\ /g, ' ');
+  }
   cleaned = cleaned.replace(/#L\d+(?:-L?\d+)?$/i, '').replace(/:\d+(?::\d+)?$/, '');
   if (!cleaned || !fileViewerOverlay) return;
   viewerTextMode = false;
   const fileUrl = `/api/file?path=${encodeURIComponent(cleaned)}&sessionId=${encodeURIComponent(sessionId || '')}&_t=${Date.now()}`;
-  const fileName = cleaned.split('/').pop() || '파일';
+  const fileName = cleaned.split(/[\\/]/).pop() || tr('viewer.file');
 
   currentViewerFileUrl = fileUrl;
   currentViewerFileName = fileName;
@@ -574,17 +658,19 @@ async function openLocalFile(rawPath, sessionId) {
   if (fileViewerTitle) fileViewerTitle.textContent = fileName;
   if (fileViewerDownloadBtn) {
     fileViewerDownloadBtn.disabled = false;
-    fileViewerDownloadBtn.textContent = '저장';
+    fileViewerDownloadBtn.textContent = tr('viewer.save');
   }
   if (fileViewerFallbackDl) {
     fileViewerFallbackDl.disabled = false;
-    fileViewerFallbackDl.textContent = '파일 저장';
+    fileViewerFallbackDl.textContent = tr('viewer.fileSave');
   }
 
   hideAllFileViewerBodies();
   setFileViewerFullscreen(false);
+  fileViewerOpener = document.activeElement;
   fileViewerOverlay.classList.remove('hidden');
   pushModalHistory();
+  fileViewerBackBtn?.focus();
 
   if (/\.(png|jpe?g|gif|webp|svg|ico|bmp|avif)$/i.test(cleaned) && fileViewerImg) {
     fileViewerImg.src = fileUrl;
@@ -762,113 +848,11 @@ function getTerminalTheme() {
   };
 }
 
-function parseHexColor(hex) {
-  if (typeof hex !== 'string') return null;
-  let s = hex.trim().replace(/^#/, '');
-  if (s.length === 3) {
-    s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2];
-  }
-  if (!/^[0-9a-fA-F]{6}$/.test(s)) return null;
-  return {
-    r: parseInt(s.slice(0, 2), 16),
-    g: parseInt(s.slice(2, 4), 16),
-    b: parseInt(s.slice(4, 6), 16),
-  };
+function syncUiTheme() {
+  window.applyUiTheme?.(getTerminalTheme(), terminalWrap);
 }
 
-function rgbToHex({ r, g, b }) {
-  const clamp = (n) => Math.max(0, Math.min(255, Math.round(n)));
-  return (
-    '#' +
-    [clamp(r), clamp(g), clamp(b)]
-      .map((v) => v.toString(16).padStart(2, '0'))
-      .join('')
-  );
-}
-
-function mixRgb(a, b, t) {
-  return {
-    r: a.r + (b.r - a.r) * t,
-    g: a.g + (b.g - a.g) * t,
-    b: a.b + (b.b - a.b) * t,
-  };
-}
-
-function relativeLuminance({ r, g, b }) {
-  const toLinear = (c) => {
-    const v = c / 255;
-    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
-  };
-  return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
-}
-
-function computeUiPalette(theme) {
-  const bg = parseHexColor(theme?.background) || { r: 13, g: 17, b: 23 };
-  const fg = parseHexColor(theme?.foreground) || { r: 230, g: 237, b: 243 };
-  const accent =
-    parseHexColor(theme?.blue) ||
-    parseHexColor(theme?.cursor) ||
-    { r: 59, g: 130, b: 246 };
-
-  const isLight = relativeLuminance(bg) > 0.4;
-  const white = { r: 255, g: 255, b: 255 };
-  const black = { r: 0, g: 0, b: 0 };
-
-  const surface = isLight ? mixRgb(bg, black, 0.05) : mixRgb(bg, white, 0.045);
-  const surface2 = isLight ? mixRgb(bg, black, 0.1) : mixRgb(bg, white, 0.09);
-  const border = isLight ? mixRgb(bg, black, 0.18) : mixRgb(bg, white, 0.16);
-  const muted = mixRgb(fg, bg, 0.42);
-  const accentHover = isLight ? mixRgb(accent, black, 0.14) : mixRgb(accent, black, 0.16);
-  const accentText = relativeLuminance(accent) > 0.42 ? '#111827' : '#ffffff';
-
-  return {
-    isLight,
-    bg: rgbToHex(bg),
-    surface: rgbToHex(surface),
-    surface2: rgbToHex(surface2),
-    border: rgbToHex(border),
-    text: rgbToHex(fg),
-    muted: rgbToHex(muted),
-    accent: rgbToHex(accent),
-    accentHover: rgbToHex(accentHover),
-    accentText,
-    danger: theme?.red || '#f85149',
-    ok: theme?.green || '#3fb950',
-    surfaceOverlay: `rgba(${Math.round(surface.r)}, ${Math.round(surface.g)}, ${Math.round(surface.b)}, 0.92)`,
-    bgOverlay: `rgba(${Math.round(bg.r)}, ${Math.round(bg.g)}, ${Math.round(bg.b)}, 0.85)`,
-  };
-}
-
-function applyUiTheme() {
-  const theme = getTerminalTheme();
-  const palette = computeUiPalette(theme);
-  const rootStyle = document.documentElement.style;
-
-  rootStyle.colorScheme = palette.isLight ? 'light' : 'dark';
-  rootStyle.setProperty('--bg', palette.bg);
-  rootStyle.setProperty('--surface', palette.surface);
-  rootStyle.setProperty('--surface-2', palette.surface2);
-  rootStyle.setProperty('--border', palette.border);
-  rootStyle.setProperty('--text', palette.text);
-  rootStyle.setProperty('--muted', palette.muted);
-  rootStyle.setProperty('--accent', palette.accent);
-  rootStyle.setProperty('--accent-hover', palette.accentHover);
-  rootStyle.setProperty('--accent-text', palette.accentText);
-  rootStyle.setProperty('--danger', palette.danger);
-  rootStyle.setProperty('--ok', palette.ok);
-  rootStyle.setProperty('--surface-overlay', palette.surfaceOverlay);
-  rootStyle.setProperty('--bg-overlay', palette.bgOverlay);
-
-  if (terminalWrap && theme.background) {
-    terminalWrap.style.background = theme.background;
-  }
-  const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) {
-    metaTheme.setAttribute('content', palette.surface);
-  }
-}
-
-applyUiTheme();
+syncUiTheme();
 
 async function applyTermPrefs() {
   if (typeof termPrefs.fontPreset === 'string' && termPrefs.fontPreset.startsWith('dl:')) {
@@ -879,7 +863,7 @@ async function applyTermPrefs() {
   }
   const family = getFontFamily();
   const theme = getTerminalTheme();
-  applyUiTheme();
+  syncUiTheme();
   if (document.fonts && document.fonts.load) {
     try {
       await Promise.race([
@@ -916,9 +900,25 @@ function getActiveCtx() {
 }
 
 function sendWs(payload, ctx = getActiveCtx()) {
-  if (ctx && ctx.ws && ctx.ws.readyState === WebSocket.OPEN) {
-    ctx.ws.send(JSON.stringify(payload));
+  if (!ctx) return false;
+  if (ctx.ws && ctx.ws.readyState === WebSocket.OPEN) {
+    try {
+      ctx.ws.send(JSON.stringify(payload));
+      return true;
+    } catch {}
   }
+  if (payload && payload.type === 'input') {
+    if (!Array.isArray(ctx.pendingInputs)) ctx.pendingInputs = [];
+    if (ctx.pendingInputs.length >= 32) {
+      ctx.pendingInputs.shift();
+    }
+    ctx.pendingInputs.push({ payload, at: Date.now() });
+    if (!ctx.ws || ctx.ws.readyState === WebSocket.CLOSED || ctx.ws.readyState === WebSocket.CLOSING) {
+      ctx.reconnectDelay = 1000;
+      connectSessionWs(ctx);
+    }
+  }
+  return false;
 }
 
 function setConnStatus(state, text) {
@@ -989,12 +989,25 @@ const stopBubble = (e) => {
   e.stopImmediatePropagation();
 };
 
+let compositionWatchdog = null;
+
 function resetComposition() {
   isComposing = false;
+  if (compositionWatchdog) {
+    clearTimeout(compositionWatchdog);
+    compositionWatchdog = null;
+  }
   if (imePreview) {
     imePreview.classList.add('hidden');
     imePreview.textContent = '';
   }
+}
+
+function armCompositionWatchdog() {
+  if (compositionWatchdog) clearTimeout(compositionWatchdog);
+  compositionWatchdog = setTimeout(() => {
+    resetComposition();
+  }, 8000);
 }
 
 terminalContainer.addEventListener(
@@ -1003,6 +1016,7 @@ terminalContainer.addEventListener(
     const ctx = getActiveCtx();
     if (!ctx || e.target !== ctx.term.textarea) return;
     isComposing = true;
+    armCompositionWatchdog();
     stopBubble(e);
   },
   true
@@ -1013,6 +1027,7 @@ terminalContainer.addEventListener(
   (e) => {
     const ctx = getActiveCtx();
     if (!ctx || e.target !== ctx.term.textarea) return;
+    armCompositionWatchdog();
     stopBubble(e);
     if (imePreview) {
       const text = (e.data || '').normalize('NFC');
@@ -1032,12 +1047,8 @@ terminalContainer.addEventListener(
   (e) => {
     const ctx = getActiveCtx();
     if (!ctx || e.target !== ctx.term.textarea) return;
-    isComposing = false;
+    resetComposition();
     stopBubble(e);
-    if (imePreview) {
-      imePreview.classList.add('hidden');
-      imePreview.textContent = '';
-    }
     const committed = (e.data || ctx.term.textarea.value || '').normalize('NFC');
     if (committed) {
       handleTerminalInput(ctx, committed);
@@ -1049,12 +1060,25 @@ terminalContainer.addEventListener(
   true
 );
 
+terminalContainer.addEventListener(
+  'compositioncancel',
+  (e) => {
+    const ctx = getActiveCtx();
+    if (!ctx || e.target !== ctx.term.textarea) return;
+    resetComposition();
+  },
+  true
+);
+
 const guardInput = (e) => {
   const ctx = getActiveCtx();
   if (!ctx || e.target !== ctx.term.textarea) return;
   if (e.inputType === 'insertFromPaste') {
     resetComposition();
     return;
+  }
+  if (isComposing && !e.isComposing && e.inputType !== 'insertCompositionText') {
+    resetComposition();
   }
   if (isComposing || e.isComposing || e.inputType === 'insertCompositionText') {
     stopBubble(e);
@@ -1079,6 +1103,9 @@ const guardKey = (e) => {
     resetComposition();
     return;
   }
+  if (isComposing && !e.isComposing && e.keyCode !== 229) {
+    resetComposition();
+  }
   if (isComposing || e.isComposing || e.keyCode === 229) {
     stopBubble(e);
     return;
@@ -1099,6 +1126,47 @@ terminalContainer.addEventListener(
   true
 );
 
+function clearWsHealthTimers(ctx) {
+  if (!ctx) return;
+  if (ctx.pingTimer) {
+    clearInterval(ctx.pingTimer);
+    ctx.pingTimer = null;
+  }
+  if (ctx.pongTimer) {
+    clearTimeout(ctx.pongTimer);
+    ctx.pongTimer = null;
+  }
+}
+
+function forceReconnectWs(ctx) {
+  if (!ctx || !sessionViews.has(ctx.id)) return;
+  clearWsHealthTimers(ctx);
+  if (ctx.ws) {
+    ctx.ws.onopen = null;
+    ctx.ws.onmessage = null;
+    ctx.ws.onclose = null;
+    try { ctx.ws.close(); } catch {}
+    ctx.ws = null;
+  }
+  ctx.reconnectDelay = 1000;
+  connectSessionWs(ctx);
+}
+
+function probeSessionWs(ctx, timeoutMs = 6000) {
+  if (!ctx || !ctx.ws || ctx.ws.readyState !== WebSocket.OPEN) return;
+  if (ctx.pongTimer) return;
+  try {
+    ctx.ws.send(JSON.stringify({ type: 'ping', ts: Date.now() }));
+  } catch {
+    forceReconnectWs(ctx);
+    return;
+  }
+  ctx.pongTimer = setTimeout(() => {
+    ctx.pongTimer = null;
+    forceReconnectWs(ctx);
+  }, timeoutMs);
+}
+
 function connectSessionWs(ctx) {
   if (ctx.reconnectTimer) {
     clearTimeout(ctx.reconnectTimer);
@@ -1108,8 +1176,11 @@ function connectSessionWs(ctx) {
     clearTimeout(ctx.idleTimer);
     ctx.idleTimer = null;
   }
+  clearWsHealthTimers(ctx);
   ctx.isBusy = false;
   if (ctx.ws) {
+    ctx.ws.onopen = null;
+    ctx.ws.onmessage = null;
     ctx.ws.onclose = null;
     ctx.ws.close();
     ctx.ws = null;
@@ -1121,11 +1192,24 @@ function connectSessionWs(ctx) {
   ctx.ws = ws;
 
   ws.onopen = () => {
+    if (ctx.ws !== ws) return;
     ctx.reconnectDelay = 1000;
     ctx.lastSentCols = 0;
     ctx.lastSentRows = 0;
     updateCtxStatus(ctx, 'ok', 'Connected');
     fitAndResize(ctx);
+    ctx.pingTimer = setInterval(() => probeSessionWs(ctx, 6000), 20000);
+    if (Array.isArray(ctx.pendingInputs) && ctx.pendingInputs.length > 0) {
+      const now = Date.now();
+      const queued = ctx.pendingInputs.splice(0, ctx.pendingInputs.length);
+      for (const item of queued) {
+        if (now - item.at <= 5000 && ws.readyState === WebSocket.OPEN) {
+          try {
+            ws.send(JSON.stringify(item.payload));
+          } catch {}
+        }
+      }
+    }
   };
 
   const MAX_CLIENT_REPLAY_CHARS = 32 * 1024;
@@ -1145,12 +1229,18 @@ function connectSessionWs(ctx) {
   }
 
   ws.onmessage = (event) => {
+    if (ctx.ws !== ws) return;
+    if (ctx.pongTimer) {
+      clearTimeout(ctx.pongTimer);
+      ctx.pongTimer = null;
+    }
     let msg;
     try {
       msg = JSON.parse(event.data);
     } catch {
       return;
     }
+    if (msg.type === 'pong') return;
     if (msg.type === 'replay') {
       if (typeof msg.seq === 'number') ctx.lastSeq = msg.seq;
       ctx.term.reset();
@@ -1186,6 +1276,8 @@ function connectSessionWs(ctx) {
   };
 
   ws.onclose = () => {
+    if (ctx.ws !== ws) return;
+    clearWsHealthTimers(ctx);
     if (!sessionViews.has(ctx.id)) return;
     updateCtxStatus(ctx, 'err', 'Disconnected');
     ctx.reconnectTimer = setTimeout(async () => {
@@ -1273,6 +1365,9 @@ function createSessionView(id) {
     ws: null,
     reconnectTimer: null,
     reconnectDelay: 1000,
+    pingTimer: null,
+    pongTimer: null,
+    pendingInputs: [],
     lastSentCols: 0,
     lastSentRows: 0,
     connState: '',
@@ -1320,14 +1415,11 @@ function createSessionView(id) {
       const buf = ctx.term.buffer.active;
       if (!buf.getLine(bufferLineNumber - 1)) return callback(undefined);
       const { text, charCoords } = extractWrappedBlock(buf, bufferLineNumber);
-      const regex = new RegExp(FILE_PATH_REGEX.source, 'g');
+      const matches = findFilePathsInText(text);
       const links = [];
-      let m;
-      while ((m = regex.exec(text)) !== null) {
-        const raw = m[0].replace(/[.,;:]+$/, '');
-        if (!raw) continue;
-        const startCoord = charCoords[m.index];
-        const endCoord = charCoords[m.index + raw.length - 1];
+      for (const item of matches) {
+        const startCoord = charCoords[item.start];
+        const endCoord = charCoords[item.end - 1];
         if (!startCoord || !endCoord) continue;
         if (startCoord.y > bufferLineNumber || endCoord.y < bufferLineNumber) continue;
         links.push({
@@ -1335,9 +1427,9 @@ function createSessionView(id) {
             start: { x: startCoord.x, y: startCoord.y },
             end: { x: endCoord.endX + 1, y: endCoord.y },
           },
-          text: raw,
+          text: item.raw,
           activate() {
-            openLocalFile(raw, ctx.id);
+            openLocalFile(item.raw, ctx.id);
           },
         });
       }
@@ -1363,8 +1455,11 @@ function disposeSessionView(id) {
     clearTimeout(ctx.idleTimer);
     ctx.idleTimer = null;
   }
+  clearWsHealthTimers(ctx);
   ctx.isBusy = false;
   if (ctx.ws) {
+    ctx.ws.onopen = null;
+    ctx.ws.onmessage = null;
     ctx.ws.onclose = null;
     ctx.ws.close();
     ctx.ws = null;
@@ -1595,6 +1690,8 @@ function renderTabs() {
     tab.className = 'tab-item' + (s.id === activeSessionId ? ' active' : '');
     tab.dataset.sessionId = s.id;
     tab.setAttribute('role', 'tab');
+    tab.setAttribute('aria-selected', String(s.id === activeSessionId));
+    tab.tabIndex = s.id === activeSessionId ? 0 : -1;
 
     const dot = document.createElement('span');
     dot.className = 'tab-dot' + (s.status === 'running' ? ' running' : '') + (busy ? ' busy' : unread ? ' unread' : '');
@@ -1607,6 +1704,7 @@ function renderTabs() {
     close.className = 'tab-close';
     close.textContent = '×';
     close.title = '세션 종료';
+    close.setAttribute('aria-label', `Close ${s.title}`);
     close.addEventListener('click', async (e) => {
       e.stopPropagation();
       await api(`/api/sessions/${s.id}`, { method: 'DELETE' }).catch(() => {});
@@ -1619,6 +1717,12 @@ function renderTabs() {
 
     tab.append(dot, label, close);
     tab.addEventListener('click', () => attachSession(s.id));
+    tab.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        attachSession(s.id);
+      }
+    });
     sessionTabs.appendChild(tab);
   }
 }
@@ -2015,10 +2119,12 @@ function openTerminalTextViewer() {
   }
   hideAllFileViewerBodies();
   setFileViewerFullscreen(false);
+  fileViewerOpener = document.activeElement;
   fileViewerPre.textContent = extractTerminalText(ctx, 500);
   fileViewerPre.classList.remove('hidden');
   fileViewerOverlay.classList.remove('hidden');
   pushModalHistory();
+  fileViewerBackBtn?.focus();
   requestAnimationFrame(() => {
     fileViewerPre.scrollTop = fileViewerPre.scrollHeight;
   });
@@ -2031,6 +2137,7 @@ toggleBarBtn.addEventListener('click', () => {
   const isOpen = !helperBar.classList.contains('hidden');
   appView.classList.toggle('helper-open', isOpen);
   toggleBarBtn.classList.toggle('active', isOpen);
+  toggleBarBtn.setAttribute('aria-pressed', String(isOpen));
   updateSessionToastOffset();
 });
 
@@ -2341,12 +2448,38 @@ newSessionForm.addEventListener('submit', async (e) => {
 window.addEventListener(
   'keydown',
   (e) => {
-    if (e.key === 'Escape' && !modal.open && !appView.classList.contains('hidden')) {
+    if (e.key === 'Escape' && !modal.open && !settingsDialog?.open && !appView.classList.contains('hidden')) {
       e.preventDefault();
     }
   },
   true
 );
+
+function checkAllSessionsOnResume() {
+  resetComposition();
+  if (appView.classList.contains('hidden')) return;
+  for (const ctx of sessionViews.values()) {
+    if (!ctx.ws || ctx.ws.readyState === WebSocket.CLOSED || ctx.ws.readyState === WebSocket.CLOSING) {
+      ctx.reconnectDelay = 1000;
+      connectSessionWs(ctx);
+    } else if (ctx.ws.readyState === WebSocket.OPEN) {
+      probeSessionWs(ctx, 2500);
+    }
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    checkAllSessionsOnResume();
+  } else {
+    resetComposition();
+  }
+});
+window.addEventListener('pageshow', (e) => {
+  if (e.persisted) checkAllSessionsOnResume();
+});
+window.addEventListener('online', checkAllSessionsOnResume);
+window.addEventListener('blur', resetComposition);
 
 // Drag & Drop (files, folders, URLs) + Clipboard Image Paste
 function shellQuote(p) {

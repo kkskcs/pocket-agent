@@ -37,12 +37,69 @@ set +a
 
 PORT="${CLI_PORT:-${PORT:-3789}}"
 
+DETACHED=0
+if [[ "${1:-}" == "--detached" ]]; then
+  DETACHED=1
+fi
+
 RUN_DIR=".run"
 mkdir -p "$RUN_DIR"
 SERVER_PID_FILE="$RUN_DIR/server.pid"
 TUNNEL_PID_FILE="$RUN_DIR/tunnel.pid"
 SERVER_LOG="$RUN_DIR/server.log"
 TUNNEL_LOG="$RUN_DIR/tunnel.log"
+
+is_descendant_of_server() {
+  local server_pids=""
+  if [[ -f "$SERVER_PID_FILE" ]]; then
+    local file_pid
+    file_pid="$(cat "$SERVER_PID_FILE" 2>/dev/null || true)"
+    if [[ -n "$file_pid" ]]; then
+      server_pids="$file_pid"
+    fi
+  fi
+  local pg_pids
+  pg_pids="$(pgrep -f "node server.mjs" 2>/dev/null || true)"
+  if [[ -n "$pg_pids" ]]; then
+    server_pids="${server_pids}"$'\n'"${pg_pids}"
+  fi
+  [[ -n "${server_pids//[[:space:]]/}" ]] || return 1
+
+  local cur="$$"
+  local hops=0
+  while [[ -n "$cur" && "$cur" -gt 1 && "$hops" -lt 32 ]]; do
+    if printf '%s\n' "$server_pids" | grep -qx "$cur"; then
+      return 0
+    fi
+    cur="$(ps -o ppid= -p "$cur" 2>/dev/null | tr -d '[:space:]' || true)"
+    hops=$((hops + 1))
+  done
+  return 1
+}
+
+if [[ "$DETACHED" -eq 0 ]] && is_descendant_of_server; then
+  echo "[reload.sh] Running inside an active Pocket Agent session; detaching reload..."
+  python3 -c '
+import subprocess, sys
+script_path = sys.argv[1]
+with open(".run/reload.log", "w") as log:
+    subprocess.Popen(
+        ["bash", script_path, "--detached"],
+        stdin=subprocess.DEVNULL,
+        stdout=log,
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
+        close_fds=True,
+    )
+' "${SCRIPT_DIR}/reload.sh"
+  echo "[reload.sh] Detached reload started (log: .run/reload.log). Reconnect in a few seconds."
+  exit 0
+fi
+
+if [[ "$DETACHED" -eq 1 ]]; then
+  trap '' HUP
+  sleep 0.25
+fi
 
 stop_pid_file() {
   local pid_file="$1"
