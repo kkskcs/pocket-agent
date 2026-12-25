@@ -1,4 +1,7 @@
 const proxyForm = document.getElementById('proxy-form');
+const proxyFormTitle = document.getElementById('proxy-form-title');
+const proxySubmitBtn = document.getElementById('proxy-submit-btn');
+const proxyCancelBtn = document.getElementById('proxy-cancel-btn');
 const subpathInput = document.getElementById('subpath-input');
 const portInput = document.getElementById('port-input');
 const stripPrefixInput = document.getElementById('strip-prefix-input');
@@ -15,6 +18,9 @@ const proxyViewerFrame = document.getElementById('proxy-viewer-frame');
 let proxyHistoryPushed = false;
 let currentProxyFullUrl = '';
 let proxyViewerOpener = null;
+let editingProxyId = null;
+let currentProxies = [];
+let isReordering = false;
 
 window.applySavedUiTheme?.();
 window.addEventListener('storage', (e) => {
@@ -100,9 +106,14 @@ window.addEventListener('popstate', () => {
   }
 });
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && proxyViewerOverlay && !proxyViewerOverlay.classList.contains('hidden')) {
-    e.preventDefault();
-    closeProxyOverlay(false);
+  if (e.key === 'Escape') {
+    if (proxyViewerOverlay && !proxyViewerOverlay.classList.contains('hidden')) {
+      e.preventDefault();
+      closeProxyOverlay(false);
+    } else if (editingProxyId) {
+      e.preventDefault();
+      exitEditMode(true);
+    }
   }
 });
 
@@ -134,9 +145,62 @@ async function ensureAuth() {
   }
 }
 
+function enterEditMode(item) {
+  if (!item) return;
+  editingProxyId = item.id;
+  subpathInput.value = item.subpath || '';
+  portInput.value = String(item.port || '');
+  stripPrefixInput.checked = Boolean(item.stripPrefix);
+  proxyError.classList.add('hidden');
+  if (proxyFormTitle) proxyFormTitle.textContent = tr('proxy.editTitle');
+  if (proxySubmitBtn) proxySubmitBtn.textContent = tr('proxy.save');
+  proxyCancelBtn?.classList.remove('hidden');
+  renderProxies(currentProxies);
+  proxyForm?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+  subpathInput?.focus();
+}
+
+function exitEditMode(resetFields = true) {
+  editingProxyId = null;
+  if (proxyFormTitle) proxyFormTitle.textContent = tr('proxy.addTitle');
+  if (proxySubmitBtn) proxySubmitBtn.textContent = tr('proxy.add');
+  proxyCancelBtn?.classList.add('hidden');
+  proxyError.classList.add('hidden');
+  if (resetFields) {
+    subpathInput.value = '';
+    portInput.value = '';
+    stripPrefixInput.checked = true;
+  }
+  renderProxies(currentProxies);
+}
+
+proxyCancelBtn?.addEventListener('click', () => exitEditMode(true));
+
+async function moveProxy(index, delta) {
+  const target = index + delta;
+  if (isReordering || target < 0 || target >= currentProxies.length) return;
+  const next = currentProxies.slice();
+  [next[index], next[target]] = [next[target], next[index]];
+  isReordering = true;
+  proxyError.classList.add('hidden');
+  try {
+    const data = await api('/api/proxies/reorder', {
+      method: 'PUT',
+      body: JSON.stringify({ ids: next.map((p) => p.id) }),
+    });
+    renderProxies(data.proxies || next);
+  } catch (err) {
+    proxyError.textContent = err.message;
+    proxyError.classList.remove('hidden');
+  } finally {
+    isReordering = false;
+  }
+}
+
 function renderProxies(items) {
+  currentProxies = Array.isArray(items) ? items : [];
   proxyList.innerHTML = '';
-  if (!items || items.length === 0) {
+  if (currentProxies.length === 0) {
     const empty = document.createElement('p');
     empty.className = 'proxy-desc';
     empty.textContent = tr('proxy.empty');
@@ -144,9 +208,10 @@ function renderProxies(items) {
     return;
   }
 
-  for (const item of items) {
+  for (let idx = 0; idx < currentProxies.length; idx++) {
+    const item = currentProxies[idx];
     const row = document.createElement('div');
-    row.className = 'proxy-item';
+    row.className = 'proxy-item' + (item.id === editingProxyId ? ' editing' : '');
 
     const info = document.createElement('div');
     info.className = 'proxy-info';
@@ -180,6 +245,29 @@ function renderProxies(items) {
     const actions = document.createElement('div');
     actions.className = 'proxy-actions';
 
+    const orderBtns = document.createElement('div');
+    orderBtns.className = 'proxy-order-btns';
+
+    const upBtn = document.createElement('button');
+    upBtn.type = 'button';
+    upBtn.className = 'btn btn-ghost btn-sm';
+    upBtn.textContent = '↑';
+    upBtn.title = tr('proxy.moveUp');
+    upBtn.setAttribute('aria-label', tr('proxy.moveUp'));
+    upBtn.disabled = idx === 0;
+    upBtn.addEventListener('click', () => moveProxy(idx, -1));
+
+    const downBtn = document.createElement('button');
+    downBtn.type = 'button';
+    downBtn.className = 'btn btn-ghost btn-sm';
+    downBtn.textContent = '↓';
+    downBtn.title = tr('proxy.moveDown');
+    downBtn.setAttribute('aria-label', tr('proxy.moveDown'));
+    downBtn.disabled = idx === currentProxies.length - 1;
+    downBtn.addEventListener('click', () => moveProxy(idx, 1));
+
+    orderBtns.append(upBtn, downBtn);
+
     const openBtn = document.createElement('a');
     openBtn.className = 'btn btn-ghost btn-sm';
     openBtn.href = `${item.subpath}/`;
@@ -193,16 +281,25 @@ function renderProxies(items) {
       }
     });
 
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'btn btn-ghost btn-sm';
+    editBtn.textContent = tr('proxy.edit');
+    editBtn.addEventListener('click', () => enterEditMode(item));
+
     const delBtn = document.createElement('button');
     delBtn.type = 'button';
     delBtn.className = 'btn btn-ghost btn-sm btn-danger';
     delBtn.textContent = tr('proxy.delete');
     delBtn.addEventListener('click', async () => {
       await api(`/api/proxies/${item.id}`, { method: 'DELETE' }).catch(() => {});
+      if (editingProxyId === item.id) {
+        exitEditMode(true);
+      }
       loadProxies();
     });
 
-    actions.append(openBtn, delBtn);
+    actions.append(orderBtns, openBtn, editBtn, delBtn);
     row.append(info, actions);
     proxyList.appendChild(row);
   }
@@ -222,17 +319,27 @@ async function loadProxies() {
 proxyForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   proxyError.classList.add('hidden');
+  const payload = JSON.stringify({
+    subpath: subpathInput.value.trim(),
+    port: Number(portInput.value.trim()),
+    stripPrefix: stripPrefixInput.checked,
+  });
   try {
-    await api('/api/proxies', {
-      method: 'POST',
-      body: JSON.stringify({
-        subpath: subpathInput.value.trim(),
-        port: Number(portInput.value.trim()),
-        stripPrefix: stripPrefixInput.checked,
-      }),
-    });
-    subpathInput.value = '';
-    portInput.value = '';
+    if (editingProxyId) {
+      await api(`/api/proxies/${editingProxyId}`, {
+        method: 'PUT',
+        body: payload,
+      });
+      exitEditMode(true);
+    } else {
+      await api('/api/proxies', {
+        method: 'POST',
+        body: payload,
+      });
+      subpathInput.value = '';
+      portInput.value = '';
+      stripPrefixInput.checked = true;
+    }
     loadProxies();
   } catch (err) {
     proxyError.textContent = err.message;

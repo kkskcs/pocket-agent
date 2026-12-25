@@ -380,7 +380,7 @@ function normalizeSubpath(raw) {
   return s;
 }
 
-function validateProxyInput({ subpath, port, stripPrefix = true }) {
+function validateProxyInput({ subpath, port, stripPrefix = true }, excludeId = null) {
   const normalized = normalizeSubpath(subpath);
   if (!/^\/[a-zA-Z0-9/_-]{1,63}$/.test(normalized)) {
     throw Object.assign(new Error('Subpath는 영문, 숫자, /, _, - 조합으로 /로 시작해야 합니다 (최대 64자).'), { status: 400 });
@@ -397,7 +397,7 @@ function validateProxyInput({ subpath, port, stripPrefix = true }) {
   if (numPort === PORT) {
     throw Object.assign(new Error(`서버 자체 포트(${PORT})는 프록시 대상으로 지정할 수 없습니다.`), { status: 400 });
   }
-  if (proxies.some((p) => p.subpath === normalized)) {
+  if (proxies.some((p) => p.subpath === normalized && p.id !== excludeId)) {
     throw Object.assign(new Error(`이미 등록된 subpath(${normalized})입니다.`), { status: 409 });
   }
   return {
@@ -1585,9 +1585,57 @@ function getSessionCandidateCwds(session) {
       }
     }
 
-    const deleteProxyMatch = pathname.match(/^\/api\/proxies\/([a-f0-9]+)$/);
-    if (req.method === 'DELETE' && deleteProxyMatch) {
-      const idx = proxies.findIndex((p) => p.id === deleteProxyMatch[1]);
+    if (req.method === 'PUT' && pathname === '/api/proxies/reorder') {
+      try {
+        const body = await readJsonBody(req);
+        if (!Array.isArray(body?.ids)) {
+          return sendJson(res, 400, { error: 'Invalid ids array' });
+        }
+        const byId = new Map(proxies.map((p) => [p.id, p]));
+        const reordered = [];
+        const seen = new Set();
+        for (const id of body.ids) {
+          if (typeof id === 'string' && byId.has(id) && !seen.has(id)) {
+            reordered.push(byId.get(id));
+            seen.add(id);
+          }
+        }
+        for (const p of proxies) {
+          if (!seen.has(p.id)) {
+            reordered.push(p);
+          }
+        }
+        proxies = reordered;
+        saveProxies();
+        return sendJson(res, 200, { proxies });
+      } catch (err) {
+        return sendJson(res, err.status || 400, { error: err.message });
+      }
+    }
+
+    const proxyIdMatch = pathname.match(/^\/api\/proxies\/([a-f0-9]+)$/);
+    if (req.method === 'PUT' && proxyIdMatch) {
+      const idx = proxies.findIndex((p) => p.id === proxyIdMatch[1]);
+      if (idx === -1) {
+        return sendJson(res, 404, { error: 'Proxy rule not found' });
+      }
+      try {
+        const body = await readJsonBody(req);
+        const validated = validateProxyInput(body, proxies[idx].id);
+        proxies[idx] = {
+          ...proxies[idx],
+          ...validated,
+          updatedAt: new Date().toISOString(),
+        };
+        saveProxies();
+        return sendJson(res, 200, { proxy: proxies[idx] });
+      } catch (err) {
+        return sendJson(res, err.status || 400, { error: err.message });
+      }
+    }
+
+    if (req.method === 'DELETE' && proxyIdMatch) {
+      const idx = proxies.findIndex((p) => p.id === proxyIdMatch[1]);
       if (idx === -1) {
         return sendJson(res, 404, { error: 'Proxy rule not found' });
       }

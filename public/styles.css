@@ -123,6 +123,15 @@ input:focus {
   opacity: 0.78;
 }
 
+.btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.btn-ghost:disabled:hover {
+  background: transparent;
+}
+
 .btn:focus-visible,
 .key-btn:focus-visible,
 .tab-item:focus-visible,
@@ -752,6 +761,12 @@ body.proxies-body {
   align-items: end;
 }
 
+.proxy-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .proxy-field {
   display: flex;
   flex-direction: column;
@@ -782,6 +797,10 @@ body.proxies-body {
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--bg);
+}
+
+.proxy-item.editing {
+  border-color: var(--accent);
 }
 
 .proxy-info {
@@ -824,6 +843,18 @@ body.proxies-body {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+.proxy-order-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 4px;
+}
+
+.proxy-order-btns .btn-sm {
+  min-width: 28px;
+  padding: 5px 7px;
 }
 
 .btn-danger {
