@@ -66,7 +66,11 @@ function closeProxyOverlay(fromPopState = false) {
     try { history.back(); } catch {}
   }
   if (proxyViewerOpener && proxyViewerOpener.isConnected && typeof proxyViewerOpener.focus === 'function') {
-    proxyViewerOpener.focus();
+    try {
+      proxyViewerOpener.focus({ preventScroll: true });
+    } catch {
+      proxyViewerOpener.focus();
+    }
   }
   proxyViewerOpener = null;
 }

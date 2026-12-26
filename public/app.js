@@ -506,7 +506,11 @@ function closeFileViewer(fromPopState = false) {
     try { history.back(); } catch {}
   }
   if (fileViewerOpener && fileViewerOpener.isConnected && typeof fileViewerOpener.focus === 'function') {
-    fileViewerOpener.focus();
+    try {
+      fileViewerOpener.focus({ preventScroll: true });
+    } catch {
+      fileViewerOpener.focus();
+    }
   }
   fileViewerOpener = null;
 }
@@ -935,14 +939,58 @@ function updateCtxStatus(ctx, state, text) {
   }
 }
 
-function fitAndResize(ctx = getActiveCtx()) {
-  if (!ctx || appView.classList.contains('hidden') || ctx.el.classList.contains('hidden')) return;
+function focusTermSafe(ctx) {
+  if (!ctx) return;
+  const buf = ctx.term.buffer.active;
+  const savedY = buf.viewportY;
+  const wasAtBottom = savedY >= buf.baseY - 2;
+  const vp = ctx.el?.querySelector('.xterm-viewport');
+  const savedScrollTop = vp ? vp.scrollTop : null;
   try {
-    const buf = ctx.term.buffer.active;
-    const atBottom = buf.viewportY >= buf.baseY - 2;
-    ctx.fitAddon.fit();
-    if (atBottom) {
+    if (ctx.term.textarea) {
+      ctx.term.textarea.focus({ preventScroll: true });
+    } else {
+      ctx.term.focus();
+    }
+  } catch {
+    ctx.term.focus();
+  }
+  if (terminalContainer && terminalContainer.scrollTop) terminalContainer.scrollTop = 0;
+  if (ctx.el && ctx.el.scrollTop) ctx.el.scrollTop = 0;
+  if (window.scrollY) window.scrollTo(0, 0);
+  if (vp && savedScrollTop !== null && vp.scrollTop !== savedScrollTop) {
+    vp.scrollTop = savedScrollTop;
+  }
+  if (wasAtBottom) {
+    if (ctx.term.buffer.active.viewportY !== ctx.term.buffer.active.baseY) {
       ctx.term.scrollToBottom();
+    }
+  } else if (ctx.term.buffer.active.viewportY !== savedY) {
+    ctx.term.scrollToLine(savedY);
+  }
+}
+
+function fitAndResize(ctx = getActiveCtx()) {
+  if (!ctx || appView.classList.contains('hidden') || ctx.id !== activeSessionId) return;
+  try {
+    const proposed = ctx.fitAddon.proposeDimensions?.();
+    const needsFit =
+      !proposed ||
+      (proposed.cols > 0 &&
+        proposed.rows > 0 &&
+        (proposed.cols !== ctx.term.cols || proposed.rows !== ctx.term.rows));
+
+    if (needsFit) {
+      const buf = ctx.term.buffer.active;
+      const atBottom = buf.viewportY >= buf.baseY - 2;
+      const distFromBottom = Math.max(0, buf.baseY - buf.viewportY);
+      ctx.fitAddon.fit();
+      if (atBottom) {
+        ctx.term.scrollToBottom();
+      } else {
+        const nextBuf = ctx.term.buffer.active;
+        ctx.term.scrollToLine(Math.max(0, nextBuf.baseY - distFromBottom));
+      }
     }
     updateScrollbar(ctx);
     if (
@@ -973,9 +1021,14 @@ if (window.visualViewport) {
     const curHeight = window.visualViewport.height;
     const keyboardOpened = curHeight < lastViewportHeight - 80;
     lastViewportHeight = curHeight;
+    const ctx = getActiveCtx();
+    const buf = ctx?.term.buffer.active;
+    const wasAtBottom = Boolean(buf && buf.viewportY >= buf.baseY - 2);
     scheduleFitAndResize();
-    if (keyboardOpened) {
-      const scrollActiveToBottom = () => getActiveCtx()?.term.scrollToBottom();
+    if (keyboardOpened && wasAtBottom && ctx) {
+      const scrollActiveToBottom = () => {
+        if (ctx === getActiveCtx()) ctx.term.scrollToBottom();
+      };
       setTimeout(scrollActiveToBottom, 180);
       setTimeout(scrollActiveToBottom, 350);
     }
@@ -1114,6 +1167,30 @@ const guardKey = (e) => {
 
 terminalContainer.addEventListener('keydown', guardKey, true);
 terminalContainer.addEventListener('keypress', guardKey, true);
+terminalContainer.addEventListener(
+  'focusin',
+  (e) => {
+    const ctx = getActiveCtx();
+    if (!ctx || e.target !== ctx.term.textarea) return;
+    if (terminalContainer.scrollTop) terminalContainer.scrollTop = 0;
+    if (ctx.el.scrollTop) ctx.el.scrollTop = 0;
+    if (window.scrollY) window.scrollTo(0, 0);
+    requestAnimationFrame(() => {
+      if (ctx !== getActiveCtx() || typeof ctx.lastViewportY !== 'number') return;
+      const buf = ctx.term.buffer.active;
+      if (buf.viewportY !== ctx.lastViewportY) {
+        if (ctx.lastAtBottom) {
+          ctx.term.scrollToBottom();
+        } else {
+          ctx.term.scrollToLine(ctx.lastViewportY);
+        }
+        updateScrollbar(ctx);
+      }
+    });
+  },
+  true
+);
+
 terminalContainer.addEventListener(
   'focusout',
   (e) => {
@@ -1297,7 +1374,7 @@ function connectSessionWs(ctx) {
 
 function createSessionView(id) {
   const el = document.createElement('div');
-  el.className = 'session-pane hidden';
+  el.className = 'session-pane pane-inactive';
   terminalContainer.appendChild(el);
 
   const term = new window.Terminal({
@@ -1377,6 +1454,8 @@ function createSessionView(id) {
     hasUnread: false,
     hadBackgroundOutput: false,
     leftAt: 0,
+    lastViewportY: null,
+    lastAtBottom: true,
   };
 
   term.onData((data) => {
@@ -1403,12 +1482,15 @@ function createSessionView(id) {
     return true;
   });
 
-  term.onScroll(() => {
+  const syncScrollState = () => {
+    const buf = ctx.term.buffer.active;
+    ctx.lastViewportY = buf.viewportY;
+    ctx.lastAtBottom = buf.viewportY >= buf.baseY - 2;
     if (ctx.id === activeSessionId) updateScrollbar(ctx);
-  });
-  term.onWriteParsed(() => {
-    if (ctx.id === activeSessionId) updateScrollbar(ctx);
-  });
+  };
+
+  term.onScroll(syncScrollState);
+  term.onWriteParsed(syncScrollState);
 
   term.registerLinkProvider({
     provideLinks(bufferLineNumber, callback) {
@@ -1810,7 +1892,7 @@ function attachSession(id) {
   ctx.hadBackgroundOutput = false;
   ctx.leftAt = 0;
   for (const [vid, view] of sessionViews) {
-    view.el.classList.toggle('hidden', vid !== id);
+    view.el.classList.toggle('pane-inactive', vid !== id);
   }
   renderTabs();
   emptyState.classList.add('hidden');
@@ -1818,7 +1900,7 @@ function attachSession(id) {
   fitAndResize(ctx);
   const isNarrowTouch = window.innerWidth <= 640 && window.matchMedia('(pointer: coarse)').matches;
   if (!isNarrowTouch) {
-    ctx.term.focus();
+    focusTermSafe(ctx);
   }
 }
 
@@ -2173,8 +2255,6 @@ topbarMenuBtn?.addEventListener('click', () => {
   const isOpen = !topbarMenu.classList.contains('hidden');
   topbarMenuBtn.classList.toggle('active', isOpen);
   topbarMenuBtn.setAttribute('aria-expanded', String(isOpen));
-  const ctx = getActiveCtx();
-  if (ctx) fitAndResize(ctx);
 });
 
 const isCoarsePointer = () => window.matchMedia('(pointer: coarse)').matches;
@@ -2191,7 +2271,7 @@ shortcutBar?.addEventListener('pointerdown', keepFocus);
 
 function focusTermIfDesktop(ctx) {
   if (ctx && !isCoarsePointer()) {
-    ctx.term.focus();
+    focusTermSafe(ctx);
   }
 }
 
@@ -2265,7 +2345,7 @@ pasteBtn?.addEventListener('click', async () => {
       sendTextChunked(ctx, normalized, false);
       if (ctx.term.textarea) ctx.term.textarea.value = '';
       if (wasTermFocused || !isCoarsePointer()) {
-        ctx.term.focus();
+        focusTermSafe(ctx);
       }
     }
   } catch {}
