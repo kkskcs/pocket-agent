@@ -768,7 +768,82 @@ function serializeFont(font) {
 loadProxies();
 
 // Session store
+const SESSIONS_FILE = process.env.SESSIONS_FILE || path.join(__dirname, 'config', 'sessions.json');
 const sessions = new Map();
+let isShuttingDown = false;
+let isRestoringSessions = false;
+
+function resolveSessionSaveCwd(session, captureLiveCwd = false) {
+  if (captureLiveCwd) {
+    try {
+      const candidate = getSessionCandidateCwds(session)[0];
+      if (candidate) {
+        return resolveSafeDir(candidate);
+      }
+    } catch {}
+  }
+  return session.cwd;
+}
+
+function saveSessionsState(captureLiveCwd = false) {
+  if (isRestoringSessions) return;
+  try {
+    const list = [];
+    for (const s of sessions.values()) {
+      if (s.status !== 'running') continue;
+      list.push({
+        id: s.id,
+        title: s.title,
+        cwd: resolveSessionSaveCwd(s, captureLiveCwd),
+        cols: s.cols,
+        rows: s.rows,
+      });
+      if (list.length >= 20) break;
+    }
+    fs.mkdirSync(path.dirname(SESSIONS_FILE), { recursive: true });
+    fs.writeFileSync(SESSIONS_FILE, JSON.stringify(list, null, 2), 'utf8');
+  } catch {}
+}
+
+function restoreSessions() {
+  if (!fs.existsSync(SESSIONS_FILE)) return;
+  let saved;
+  try {
+    saved = JSON.parse(fs.readFileSync(SESSIONS_FILE, 'utf8'));
+  } catch {
+    return;
+  }
+  if (!Array.isArray(saved) || saved.length === 0) return;
+
+  isRestoringSessions = true;
+  try {
+    for (const entry of saved.slice(0, 20)) {
+      if (!entry || typeof entry !== 'object') continue;
+      let cwd;
+      try {
+        cwd = resolveSafeDir(entry.cwd);
+      } catch {
+        cwd = resolveSafeDir(process.env.DEFAULT_CWD || HOME_DIR);
+      }
+      const preferredId =
+        typeof entry.id === 'string' && /^[a-f0-9]{12}$/.test(entry.id) && !sessions.has(entry.id)
+          ? entry.id
+          : undefined;
+      try {
+        createPtySession({
+          id: preferredId,
+          cwd,
+          title: typeof entry.title === 'string' ? entry.title : '',
+          cols: entry.cols,
+          rows: entry.rows,
+        });
+      } catch {}
+    }
+  } finally {
+    isRestoringSessions = false;
+  }
+  saveSessionsState(false);
+}
 
 function serializeSession(s) {
   return {
@@ -904,10 +979,13 @@ function sendPtyMessage(session, message) {
   } catch {}
 }
 
-function createPtySession({ cwd, title, cols = 120, rows = 36 }) {
+function createPtySession({ cwd, title, cols = 120, rows = 36, id: preferredId }) {
   const safeCwd = resolveSafeDir(cwd);
   const safeMode = 'shell';
-  const id = crypto.randomBytes(6).toString('hex');
+  const id =
+    typeof preferredId === 'string' && /^[a-f0-9]{12}$/.test(preferredId) && !sessions.has(preferredId)
+      ? preferredId
+      : crypto.randomBytes(6).toString('hex');
   const { shell, args } = detectShellCommand();
   const shellName = path.basename(shell) || 'shell';
   const sessionTitle =
@@ -1008,6 +1086,7 @@ function createPtySession({ cwd, title, cols = 120, rows = 36 }) {
       exitCode: session.exitCode,
     });
     sessions.delete(session.id);
+    if (!isShuttingDown) saveSessionsState(false);
     setTimeout(() => {
       for (const ws of session.clients) {
         try {
@@ -1066,6 +1145,7 @@ function createPtySession({ cwd, title, cols = 120, rows = 36 }) {
   });
 
   sessions.set(id, session);
+  if (!isRestoringSessions) saveSessionsState(false);
   return session;
 }
 
@@ -1093,6 +1173,7 @@ function killSession(session) {
     } catch {}
   }
   sessions.delete(session.id);
+  if (!isShuttingDown) saveSessionsState(false);
 }
 
 const server = http.createServer(async (req, res) => {
@@ -1932,7 +2013,7 @@ wss.on('connection', (ws, req, session) => {
         ws.send(JSON.stringify({ type: 'replay', seq: session.seq, data: trimReplay(joined) }));
       }
     }
-  } else if (session.history.length > 0) {
+  } else {
     const joined = session.history.map((c) => c.data).join('');
     ws.send(JSON.stringify({ type: 'replay', seq: session.seq, data: trimReplay(joined) }));
   }
@@ -1995,6 +2076,8 @@ const wsHeartbeatTimer = setInterval(() => {
 wsHeartbeatTimer.unref?.();
 
 function shutdown() {
+  isShuttingDown = true;
+  saveSessionsState(true);
   clearInterval(wsHeartbeatTimer);
   for (const session of sessions.values()) {
     killSession(session);
@@ -2006,6 +2089,8 @@ function shutdown() {
 
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
+
+restoreSessions();
 
 server.listen(PORT, HOST, () => {
   console.log(`[server] Listening on http://${HOST}:${PORT}`);

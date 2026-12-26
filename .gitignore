@@ -4,6 +4,7 @@ config.env
 proxies.json
 config/pocket.config
 config/proxies.json
+config/sessions.json
 config/fonts/
 *.log
 .run/
