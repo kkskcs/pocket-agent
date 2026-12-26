@@ -71,22 +71,28 @@ function closeProxyOverlay(fromPopState = false) {
   proxyViewerOpener = null;
 }
 
+async function copyTextToClipboard(text) {
+  if (!text) return false;
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text);
+    return true;
+  }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  const ok = document.execCommand('copy');
+  ta.remove();
+  return ok;
+}
+
 proxyViewerBackBtn?.addEventListener('click', () => closeProxyOverlay(false));
 proxyViewerCopyBtn?.addEventListener('click', async () => {
   if (!currentProxyFullUrl) return;
   try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(currentProxyFullUrl);
-    } else {
-      const ta = document.createElement('textarea');
-      ta.value = currentProxyFullUrl;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      ta.remove();
-    }
+    await copyTextToClipboard(currentProxyFullUrl);
     const orig = proxyViewerCopyBtn.innerHTML;
     proxyViewerCopyBtn.textContent = '✓';
     setTimeout(() => {
@@ -281,6 +287,29 @@ function renderProxies(items) {
       }
     });
 
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'btn btn-ghost btn-sm';
+    copyBtn.textContent = tr('proxy.copy');
+    copyBtn.title = tr('proxy.copy');
+    copyBtn.setAttribute('aria-label', tr('proxy.copy'));
+    let copyResetTimer = null;
+    copyBtn.addEventListener('click', async () => {
+      let fullUrl = `${item.subpath}/`;
+      try {
+        fullUrl = new URL(`${item.subpath}/`, location.origin).href;
+      } catch {}
+      try {
+        await copyTextToClipboard(fullUrl);
+        copyBtn.textContent = tr('proxy.copied');
+        if (copyResetTimer) clearTimeout(copyResetTimer);
+        copyResetTimer = setTimeout(() => {
+          copyBtn.textContent = tr('proxy.copy');
+          copyResetTimer = null;
+        }, 1200);
+      } catch {}
+    });
+
     const editBtn = document.createElement('button');
     editBtn.type = 'button';
     editBtn.className = 'btn btn-ghost btn-sm';
@@ -299,7 +328,7 @@ function renderProxies(items) {
       loadProxies();
     });
 
-    actions.append(orderBtns, openBtn, editBtn, delBtn);
+    actions.append(orderBtns, openBtn, copyBtn, editBtn, delBtn);
     row.append(info, actions);
     proxyList.appendChild(row);
   }

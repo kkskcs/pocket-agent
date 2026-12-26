@@ -73,6 +73,8 @@
   "proxy.listTitle": "Active Proxies",
   "proxy.empty": "No proxies configured.",
   "proxy.open": "Open",
+  "proxy.copy": "Copy",
+  "proxy.copied": "Copied",
   "proxy.edit": "Edit",
   "proxy.delete": "Delete",
   "proxy.moveUp": "Move up",

@@ -73,6 +73,8 @@
   "proxy.listTitle": "등록된 프록시 목록",
   "proxy.empty": "등록된 프록시가 없습니다.",
   "proxy.open": "열기",
+  "proxy.copy": "복사",
+  "proxy.copied": "복사됨",
   "proxy.edit": "편집",
   "proxy.delete": "삭제",
   "proxy.moveUp": "위로 이동",
