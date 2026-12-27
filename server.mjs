@@ -1672,6 +1672,38 @@ function getSessionCandidateCwds(session) {
       }
     }
 
+    if (req.method === 'PUT' && pathname === '/api/sessions/reorder') {
+      try {
+        const body = await readJsonBody(req);
+        if (!Array.isArray(body?.ids)) {
+          return sendJson(res, 400, { error: 'Invalid ids array' });
+        }
+        const nextEntries = [];
+        const seen = new Set();
+        for (const id of body.ids) {
+          if (typeof id === 'string' && sessions.has(id) && !seen.has(id)) {
+            nextEntries.push([id, sessions.get(id)]);
+            seen.add(id);
+          }
+        }
+        for (const [id, session] of sessions.entries()) {
+          if (!seen.has(id)) {
+            nextEntries.push([id, session]);
+          }
+        }
+        sessions.clear();
+        for (const [id, session] of nextEntries) {
+          sessions.set(id, session);
+        }
+        saveSessionsState(false);
+        return sendJson(res, 200, {
+          sessions: Array.from(sessions.values()).map(serializeSession),
+        });
+      } catch (err) {
+        return sendJson(res, err.status || 400, { error: err.message });
+      }
+    }
+
     const deleteMatch = pathname.match(/^\/api\/sessions\/([a-f0-9]+)$/);
     if (req.method === 'DELETE' && deleteMatch) {
       const session = sessions.get(deleteMatch[1]);

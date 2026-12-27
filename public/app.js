@@ -17,6 +17,9 @@ const toggleBarBtn = document.getElementById('toggle-bar-btn');
 const toggleShortcutsBtn = document.getElementById('toggle-shortcuts-btn');
 const topbarMenuBtn = document.getElementById('topbar-menu-btn');
 const topbarMenu = document.getElementById('topbar-menu');
+const tabListBtn = document.getElementById('tab-list-btn');
+const tabListCount = document.getElementById('tab-list-count');
+const tabListDropdown = document.getElementById('tab-list-dropdown');
 const logoutBtn = document.getElementById('logout-btn');
 const helperBar = document.getElementById('helper-bar');
 const terminalWrap = document.querySelector('.terminal-wrap');
@@ -1748,6 +1751,10 @@ function syncSessionDotUI(id, busy, unread) {
     el.classList.toggle('busy', Boolean(busy));
     el.classList.toggle('unread', showUnread);
   });
+  tabListDropdown?.querySelectorAll(`.tab-list-item[data-session-id="${id}"] .tab-dot`).forEach((el) => {
+    el.classList.toggle('busy', Boolean(busy));
+    el.classList.toggle('unread', showUnread);
+  });
 }
 
 function updateSessionToastOffset() {
@@ -1836,7 +1843,356 @@ function markSessionOutput(ctx) {
   }, 2500);
 }
 
+let tabDrag = null;
+let suppressTabClickUntil = 0;
+let pendingRenderTabsAfterDrag = false;
+
+sessionTabs?.addEventListener('contextmenu', (e) => {
+  if (e.target.closest('.tab-item')) {
+    e.preventDefault();
+  }
+});
+
+function syncSessionOrderFromDom() {
+  if (!sessionTabs) return;
+  const domIds = Array.from(sessionTabs.querySelectorAll('.tab-item'))
+    .map((el) => el.dataset.sessionId)
+    .filter(Boolean);
+  if (domIds.length === 0) return;
+  const byId = new Map(sessions.map((s) => [s.id, s]));
+  const next = [];
+  for (const id of domIds) {
+    if (byId.has(id)) {
+      next.push(byId.get(id));
+      byId.delete(id);
+    }
+  }
+  for (const s of byId.values()) {
+    next.push(s);
+  }
+  sessions = next;
+  if (sessionDots) {
+    const dotMap = new Map(
+      Array.from(sessionDots.querySelectorAll('.session-dot')).map((el) => [el.dataset.sessionId, el])
+    );
+    for (const s of sessions) {
+      const dotEl = dotMap.get(s.id);
+      if (dotEl) sessionDots.appendChild(dotEl);
+    }
+  }
+  renderTabListDropdown();
+}
+
+function updateTabDragPosition() {
+  if (!tabDrag || !tabDrag.active || !sessionTabs) return;
+  const { tab } = tabDrag;
+  const tabsRect = sessionTabs.getBoundingClientRect();
+  const pointerX = Math.max(tabsRect.left, Math.min(tabsRect.right, tabDrag.lastClientX));
+
+  let swapped = true;
+  while (swapped) {
+    swapped = false;
+    const prev = tab.previousElementSibling;
+    if (prev && prev.classList.contains('tab-item')) {
+      const prevRect = prev.getBoundingClientRect();
+      if (pointerX < prevRect.left + prevRect.width / 2) {
+        const oldLeft = tab.offsetLeft;
+        sessionTabs.insertBefore(tab, prev);
+        const newLeft = tab.offsetLeft;
+        tabDrag.originClientX += newLeft - oldLeft;
+        swapped = true;
+        continue;
+      }
+    }
+    const next = tab.nextElementSibling;
+    if (next && next.classList.contains('tab-item')) {
+      const nextRect = next.getBoundingClientRect();
+      if (pointerX > nextRect.left + nextRect.width / 2) {
+        const oldLeft = tab.offsetLeft;
+        sessionTabs.insertBefore(tab, next.nextSibling);
+        const newLeft = tab.offsetLeft;
+        tabDrag.originClientX += newLeft - oldLeft;
+        swapped = true;
+      }
+    }
+  }
+
+  syncSessionOrderFromDom();
+
+  const rawDx = tabDrag.lastClientX - tabDrag.originClientX;
+  const minDx = -tab.offsetLeft;
+  const maxDx = Math.max(0, sessionTabs.scrollWidth - (tab.offsetLeft + tab.offsetWidth));
+  const clampedDx = Math.max(minDx, Math.min(maxDx, rawDx));
+  tab.style.transform = `translateX(${clampedDx}px)`;
+}
+
+function stepTabAutoScroll() {
+  if (!tabDrag || !tabDrag.active || !sessionTabs) return;
+  const rect = sessionTabs.getBoundingClientRect();
+  const EDGE_ZONE = 36;
+  const MAX_SPEED = 9;
+  let speed = 0;
+  if (tabDrag.lastClientX < rect.left + EDGE_ZONE) {
+    const ratio = Math.min(1, (rect.left + EDGE_ZONE - tabDrag.lastClientX) / EDGE_ZONE);
+    speed = -Math.ceil(ratio * MAX_SPEED);
+  } else if (tabDrag.lastClientX > rect.right - EDGE_ZONE) {
+    const ratio = Math.min(1, (tabDrag.lastClientX - (rect.right - EDGE_ZONE)) / EDGE_ZONE);
+    speed = Math.ceil(ratio * MAX_SPEED);
+  }
+
+  if (speed !== 0) {
+    const prevScroll = sessionTabs.scrollLeft;
+    sessionTabs.scrollLeft += speed;
+    const actualDelta = sessionTabs.scrollLeft - prevScroll;
+    if (actualDelta !== 0) {
+      tabDrag.originClientX -= actualDelta;
+      updateTabDragPosition();
+    }
+  }
+  tabDrag.rafId = requestAnimationFrame(stepTabAutoScroll);
+}
+
+function startTabPress(e, tab) {
+  if (e.target.closest('.tab-close')) return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  if (sessions.length < 2) return;
+  if (tabDrag) endTabDrag(true);
+
+  const delay = e.pointerType === 'mouse' ? 200 : 350;
+  const state = {
+    tab,
+    pointerId: e.pointerId,
+    startClientX: e.clientX,
+    startClientY: e.clientY,
+    lastClientX: e.clientX,
+    originClientX: e.clientX,
+    initialOrder: sessions.map((s) => s.id),
+    active: false,
+    timer: null,
+    rafId: null,
+    onMove: null,
+    onTouchMove: null,
+    onEnd: null,
+  };
+  tabDrag = state;
+
+  state.onTouchMove = (te) => {
+    if (state.active) {
+      te.preventDefault();
+    }
+  };
+
+  state.onMove = (me) => {
+    if (me.pointerId !== state.pointerId) return;
+    state.lastClientX = me.clientX;
+    if (!state.active) {
+      if (Math.hypot(me.clientX - state.startClientX, me.clientY - state.startClientY) > 8) {
+        endTabDrag(true);
+      }
+      return;
+    }
+    me.preventDefault();
+    updateTabDragPosition();
+  };
+
+  state.onEnd = (ue) => {
+    if (ue.pointerId !== state.pointerId) return;
+    endTabDrag(false);
+  };
+
+  state.timer = setTimeout(() => {
+    state.timer = null;
+    if (tabDrag !== state) return;
+    state.active = true;
+    state.originClientX = state.lastClientX;
+    state.initialOrder = sessions.map((s) => s.id);
+    sessionTabs?.classList.add('reordering');
+    tab.classList.add('dragging');
+    try {
+      navigator.vibrate?.(15);
+    } catch {}
+    try {
+      tab.setPointerCapture?.(state.pointerId);
+    } catch {}
+    state.rafId = requestAnimationFrame(stepTabAutoScroll);
+  }, delay);
+
+  window.addEventListener('pointermove', state.onMove);
+  window.addEventListener('touchmove', state.onTouchMove, { passive: false });
+  window.addEventListener('pointerup', state.onEnd);
+  window.addEventListener('pointercancel', state.onEnd);
+}
+
+function endTabDrag(cancelled = false) {
+  const state = tabDrag;
+  if (!state) return;
+  tabDrag = null;
+  if (state.timer) clearTimeout(state.timer);
+  if (state.rafId) cancelAnimationFrame(state.rafId);
+  if (state.onMove) window.removeEventListener('pointermove', state.onMove);
+  if (state.onTouchMove) window.removeEventListener('touchmove', state.onTouchMove);
+  if (state.onEnd) {
+    window.removeEventListener('pointerup', state.onEnd);
+    window.removeEventListener('pointercancel', state.onEnd);
+  }
+  sessionTabs?.classList.remove('reordering');
+  state.tab.classList.remove('dragging');
+  state.tab.style.transform = '';
+  try {
+    if (state.tab.hasPointerCapture?.(state.pointerId)) {
+      state.tab.releasePointerCapture(state.pointerId);
+    }
+  } catch {}
+
+  if (state.active) {
+    suppressTabClickUntil = Date.now() + 250;
+    const nextOrder = sessions.map((s) => s.id);
+    const changed =
+      !cancelled &&
+      (nextOrder.length !== state.initialOrder.length ||
+        nextOrder.some((id, idx) => id !== state.initialOrder[idx]));
+    if (changed) {
+      api('/api/sessions/reorder', {
+        method: 'PUT',
+        body: JSON.stringify({ ids: nextOrder }),
+      }).catch(() => loadSessions());
+    }
+  }
+
+  if (pendingRenderTabsAfterDrag) {
+    pendingRenderTabsAfterDrag = false;
+    renderTabs();
+  }
+}
+
+function closeTabListDropdown() {
+  if (!tabListDropdown || tabListDropdown.classList.contains('hidden')) return;
+  tabListDropdown.classList.add('hidden');
+  tabListBtn?.classList.remove('active');
+  tabListBtn?.setAttribute('aria-expanded', 'false');
+}
+
+let isReorderingSessions = false;
+
+async function moveSessionTab(index, delta) {
+  const target = index + delta;
+  if (isReorderingSessions || target < 0 || target >= sessions.length) return;
+  [sessions[index], sessions[target]] = [sessions[target], sessions[index]];
+  renderTabs();
+  isReorderingSessions = true;
+  try {
+    await api('/api/sessions/reorder', {
+      method: 'PUT',
+      body: JSON.stringify({ ids: sessions.map((s) => s.id) }),
+    });
+  } catch {
+    loadSessions();
+  } finally {
+    isReorderingSessions = false;
+  }
+}
+
+function renderTabListDropdown() {
+  if (tabListCount) {
+    tabListCount.textContent = String(sessions.length);
+  }
+  if (tabListBtn) {
+    tabListBtn.classList.toggle('hidden', sessions.length === 0);
+  }
+  if (!tabListDropdown) return;
+  if (sessions.length === 0) {
+    closeTabListDropdown();
+    tabListDropdown.innerHTML = '';
+    return;
+  }
+  tabListDropdown.innerHTML = '';
+  for (let idx = 0; idx < sessions.length; idx++) {
+    const s = sessions[idx];
+    const view = sessionViews.get(s.id);
+    const busy = Boolean(view?.isBusy);
+    const unread = !busy && Boolean(view?.hasUnread);
+
+    const item = document.createElement('div');
+    item.className = 'tab-list-item' + (s.id === activeSessionId ? ' active' : '');
+    item.dataset.sessionId = s.id;
+    item.setAttribute('role', 'menuitem');
+    item.tabIndex = 0;
+
+    const dot = document.createElement('span');
+    dot.className = 'tab-dot' + (s.status === 'running' ? ' running' : '') + (busy ? ' busy' : unread ? ' unread' : '');
+
+    const title = document.createElement('span');
+    title.className = 'tab-list-item-title';
+    title.textContent = s.title;
+
+    const actions = document.createElement('div');
+    actions.className = 'tab-list-item-actions';
+
+    if (sessions.length > 1) {
+      const upBtn = document.createElement('button');
+      upBtn.type = 'button';
+      upBtn.className = 'tab-list-item-move';
+      upBtn.textContent = '↑';
+      upBtn.title = 'Move up';
+      upBtn.setAttribute('aria-label', `Move ${s.title} up`);
+      upBtn.disabled = idx === 0;
+      upBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        moveSessionTab(idx, -1);
+      });
+
+      const downBtn = document.createElement('button');
+      downBtn.type = 'button';
+      downBtn.className = 'tab-list-item-move';
+      downBtn.textContent = '↓';
+      downBtn.title = 'Move down';
+      downBtn.setAttribute('aria-label', `Move ${s.title} down`);
+      downBtn.disabled = idx === sessions.length - 1;
+      downBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        moveSessionTab(idx, 1);
+      });
+
+      actions.append(upBtn, downBtn);
+    }
+
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'tab-list-item-close';
+    close.textContent = '×';
+    close.setAttribute('aria-label', `Close ${s.title}`);
+    close.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      await api(`/api/sessions/${s.id}`, { method: 'DELETE' }).catch(() => {});
+      disposeSessionView(s.id);
+      if (activeSessionId === s.id) {
+        activeSessionId = null;
+      }
+      loadSessions();
+    });
+
+    actions.appendChild(close);
+    item.append(dot, title, actions);
+    const activateFromList = () => {
+      closeTabListDropdown();
+      attachSession(s.id);
+    };
+    item.addEventListener('click', activateFromList);
+    item.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        activateFromList();
+      }
+    });
+    tabListDropdown.appendChild(item);
+  }
+}
+
 function renderTabs() {
+  if (tabDrag?.active) {
+    pendingRenderTabsAfterDrag = true;
+    return;
+  }
   sessionTabs.innerHTML = '';
   if (sessionDots) {
     sessionDots.innerHTML = '';
@@ -1887,7 +2243,11 @@ function renderTabs() {
     });
 
     tab.append(dot, label, close);
-    tab.addEventListener('click', () => attachSession(s.id));
+    tab.addEventListener('pointerdown', (e) => startTabPress(e, tab));
+    tab.addEventListener('click', () => {
+      if (Date.now() < suppressTabClickUntil) return;
+      attachSession(s.id);
+    });
     tab.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
@@ -1896,6 +2256,7 @@ function renderTabs() {
     });
     sessionTabs.appendChild(tab);
   }
+  renderTabListDropdown();
 }
 
 function updateScrollbar(ctx = getActiveCtx()) {
@@ -1986,6 +2347,10 @@ function attachSession(id) {
   renderTabs();
   emptyState.classList.add('hidden');
   setConnStatus(ctx.connState, ctx.connText);
+  sessionTabs?.querySelector(`.tab-item[data-session-id="${id}"]`)?.scrollIntoView?.({
+    inline: 'nearest',
+    block: 'nearest',
+  });
   fitAndResize(ctx);
   const isNarrowTouch = window.innerWidth <= 640 && window.matchMedia('(pointer: coarse)').matches;
   if (!isNarrowTouch) {
@@ -2338,8 +2703,33 @@ toggleShortcutsBtn?.addEventListener('click', () => {
   applyShortcutsVisibility(shortcutsVisible);
 });
 
+tabListBtn?.addEventListener('click', () => {
+  if (!tabListDropdown) return;
+  const opening = tabListDropdown.classList.contains('hidden');
+  if (opening) {
+    if (topbarMenu && !topbarMenu.classList.contains('hidden')) {
+      topbarMenu.classList.add('hidden');
+      topbarMenuBtn?.classList.remove('active');
+      topbarMenuBtn?.setAttribute('aria-expanded', 'false');
+    }
+    renderTabListDropdown();
+    tabListDropdown.classList.remove('hidden');
+    tabListBtn.classList.add('active');
+    tabListBtn.setAttribute('aria-expanded', 'true');
+  } else {
+    closeTabListDropdown();
+  }
+});
+
+document.addEventListener('pointerdown', (e) => {
+  if (!tabListDropdown || tabListDropdown.classList.contains('hidden')) return;
+  if (tabListDropdown.contains(e.target) || tabListBtn?.contains(e.target)) return;
+  closeTabListDropdown();
+});
+
 topbarMenuBtn?.addEventListener('click', () => {
   if (!topbarMenu) return;
+  closeTabListDropdown();
   topbarMenu.classList.toggle('hidden');
   const isOpen = !topbarMenu.classList.contains('hidden');
   topbarMenuBtn.classList.toggle('active', isOpen);
@@ -2591,10 +2981,13 @@ newSessionForm.addEventListener('submit', async (e) => {
     if (ctx) {
       try { ctx.fitAddon.fit(); } catch {}
     }
-    const charW = window.innerWidth <= 640 ? 6.6 : 8.5;
-    const charH = window.innerWidth <= 640 ? 13.5 : 17;
-    const initCols = ctx?.term.cols || Math.max(30, Math.min(400, Math.floor((terminalContainer.clientWidth - 30) / charW) || 120));
-    const initRows = ctx?.term.rows || Math.max(12, Math.min(200, Math.floor((terminalContainer.clientHeight - 12) / charH) || 36));
+    const isNarrow = window.innerWidth <= 640;
+    const charW = isNarrow ? 6.6 : 8.5;
+    const charH = isNarrow ? 13.5 : 17;
+    const horizPad = isNarrow ? 57 : 67;
+    const vertPad = isNarrow ? 12 : 16;
+    const initCols = ctx?.term.cols || Math.max(30, Math.min(400, Math.floor((terminalContainer.clientWidth - horizPad) / charW) || 120));
+    const initRows = ctx?.term.rows || Math.max(12, Math.min(200, Math.floor((terminalContainer.clientHeight - vertPad) / charH) || 36));
     const data = await api('/api/sessions', {
       method: 'POST',
       body: JSON.stringify({
@@ -2617,6 +3010,12 @@ newSessionForm.addEventListener('submit', async (e) => {
 window.addEventListener(
   'keydown',
   (e) => {
+    if (e.key === 'Escape' && tabListDropdown && !tabListDropdown.classList.contains('hidden')) {
+      e.preventDefault();
+      closeTabListDropdown();
+      tabListBtn?.focus();
+      return;
+    }
     if (e.key === 'Escape' && !modal.open && !settingsDialog?.open && !appView.classList.contains('hidden')) {
       e.preventDefault();
     }

@@ -136,6 +136,9 @@ input:focus {
 .key-btn:focus-visible,
 .tab-item:focus-visible,
 .tab-close:focus-visible,
+.tab-list-item:focus-visible,
+.tab-list-item-move:focus-visible,
+.tab-list-item-close:focus-visible,
 .settings-select:focus-visible,
 .dir-item:focus-visible,
 .proxy-subpath:focus-visible {
@@ -285,6 +288,139 @@ input:focus {
   transform: rotate(180deg);
 }
 
+#tab-list-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 32px;
+  padding: 0;
+}
+
+#tab-list-btn.active {
+  background: var(--surface-2);
+  color: var(--accent);
+}
+
+.tab-count-badge {
+  min-width: 19px;
+  height: 19px;
+  padding: 0 4px;
+  border: 1.8px solid currentColor;
+  border-radius: 5px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.tab-list-dropdown {
+  position: absolute;
+  top: 6px;
+  right: calc(10px + env(safe-area-inset-right));
+  z-index: 27;
+  min-width: 210px;
+  max-width: min(320px, calc(100% - 20px));
+  max-height: 60dvh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 4px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tab-list-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.85rem;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.tab-list-item:hover {
+  background: var(--surface-2);
+}
+
+.tab-list-item.active {
+  background: var(--surface-2);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.tab-list-item-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab-list-item-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.tab-list-item-move {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--muted);
+  cursor: pointer;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.78rem;
+  line-height: 1;
+  touch-action: manipulation;
+}
+
+.tab-list-item-move:hover:not(:disabled) {
+  background: var(--bg);
+  color: var(--text);
+}
+
+.tab-list-item-move:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.tab-list-item-close {
+  background: none;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+  margin-left: 6px;
+  padding: 2px 4px;
+  font-size: 1rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.tab-list-item-close:hover {
+  color: var(--danger);
+}
+
 .session-tabs-wrap {
   flex: 1;
   min-width: 0;
@@ -346,7 +482,12 @@ input:focus {
   gap: 6px;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
   scrollbar-width: none;
+}
+
+.session-tabs.reordering {
+  touch-action: none;
 }
 
 .session-tabs::-webkit-scrollbar {
@@ -366,6 +507,21 @@ input:focus {
   font-size: 0.82rem;
   cursor: pointer;
   white-space: nowrap;
+  touch-action: pan-x;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.tab-item.dragging {
+  position: relative;
+  z-index: 3;
+  border-color: var(--accent);
+  background: var(--surface-2);
+  color: var(--text);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  cursor: grabbing;
+  opacity: 0.96;
 }
 
 .tab-item.active {
@@ -897,14 +1053,45 @@ body.proxies-body {
 
 .session-pane {
   position: absolute;
-  inset: 6px 24px 6px 6px;
+  top: 8px;
+  right: calc(36px + env(safe-area-inset-right));
+  bottom: 8px;
+  left: calc(16px + env(safe-area-inset-left));
   z-index: 1;
+  overflow: hidden;
+}
+
+.session-pane .xterm {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.session-pane .xterm .xterm-viewport {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none;
+  overflow-x: hidden !important;
+}
+
+.session-pane .xterm .xterm-viewport::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
 }
 
 .session-pane.pane-inactive {
   visibility: hidden;
   pointer-events: none;
   z-index: 0;
+}
+
+@media (max-width: 640px) {
+  .session-pane {
+    top: 6px;
+    right: calc(30px + env(safe-area-inset-right));
+    bottom: 6px;
+    left: calc(12px + env(safe-area-inset-left));
+  }
 }
 
 .app-view.helper-open .ime-preview {
@@ -919,7 +1106,7 @@ body.proxies-body {
 .term-scrollbar {
   position: absolute;
   top: 4px;
-  right: 2px;
+  right: calc(2px + env(safe-area-inset-right));
   bottom: 4px;
   width: 22px;
   z-index: 15;
