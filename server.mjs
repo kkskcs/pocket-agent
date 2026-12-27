@@ -1410,7 +1410,7 @@ function getSessionCandidateCwds(session) {
   return candidates;
 }
 
-    if (req.method === 'GET' && pathname === '/api/file') {
+    if ((req.method === 'GET' || req.method === 'HEAD') && pathname === '/api/file') {
       try {
         let rawPath = (url.searchParams.get('path') || '').trim();
         const sessionId = url.searchParams.get('sessionId') || '';
@@ -1530,12 +1530,15 @@ function getSessionCandidateCwds(session) {
           '.mp3': 'audio/mpeg',
           '.wav': 'audio/wav',
           '.m4a': 'audio/mp4',
-        };
-        const downloadMimeMap = {
+          '.ogg': 'audio/ogg',
+          '.aac': 'audio/aac',
+          '.flac': 'audio/flac',
           '.mp4': 'video/mp4',
           '.webm': 'video/webm',
           '.mov': 'video/quicktime',
           '.m4v': 'video/x-m4v',
+        };
+        const downloadMimeMap = {
           '.mkv': 'video/x-matroska',
           '.avi': 'video/x-msvideo',
           '.zip': 'application/zip',
@@ -1560,11 +1563,19 @@ function getSessionCandidateCwds(session) {
 
         const rangeHeader = req.headers.range;
         if (rangeHeader && stat.size > 0) {
-          const m = String(rangeHeader).match(/^bytes=(\d*)-(\d*)$/);
-          if (m) {
-            const start = m[1] ? Number(m[1]) : 0;
-            const end = m[2] ? Math.min(Number(m[2]), stat.size - 1) : stat.size - 1;
-            if (start <= end && start < stat.size) {
+          const m = String(rangeHeader).trim().match(/^bytes=(\d*)-(\d*)$/);
+          if (m && (m[1] || m[2])) {
+            let start;
+            let end;
+            if (!m[1] && m[2]) {
+              const suffixLen = Number(m[2]);
+              start = suffixLen > 0 ? Math.max(0, stat.size - suffixLen) : stat.size;
+              end = stat.size - 1;
+            } else {
+              start = Number(m[1]);
+              end = m[2] ? Math.min(Number(m[2]), stat.size - 1) : stat.size - 1;
+            }
+            if (start >= 0 && start <= end && start < stat.size) {
               res.writeHead(206, {
                 'Content-Type': mime,
                 'Content-Range': `bytes ${start}-${end}/${stat.size}`,
@@ -1574,9 +1585,19 @@ function getSessionCandidateCwds(session) {
                 'Cache-Control': 'no-store',
                 ...extraFileHeaders,
               });
+              if (req.method === 'HEAD') {
+                res.end();
+                return;
+              }
               fs.createReadStream(real, { start, end }).pipe(res);
               return;
             }
+            res.writeHead(416, {
+              'Content-Range': `bytes */${stat.size}`,
+              'Accept-Ranges': 'bytes',
+            });
+            res.end();
+            return;
           }
         }
 
@@ -1588,6 +1609,10 @@ function getSessionCandidateCwds(session) {
           'Cache-Control': 'no-store',
           ...extraFileHeaders,
         });
+        if (req.method === 'HEAD') {
+          res.end();
+          return;
+        }
         fs.createReadStream(real).pipe(res);
         return;
       } catch (err) {

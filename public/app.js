@@ -445,9 +445,34 @@ const fileViewerFallbackDl = document.getElementById('file-viewer-fallback-dl');
 let modalHistoryPushed = false;
 let currentViewerFileUrl = '';
 let currentViewerFileName = '';
+let currentViewerObjectUrl = '';
+let viewerLoadSeq = 0;
 let cachedShareFile = null;
 let viewerTextMode = false;
 let fileViewerOpener = null;
+
+function revokeViewerObjectUrl() {
+  if (currentViewerObjectUrl) {
+    try {
+      URL.revokeObjectURL(currentViewerObjectUrl);
+    } catch {}
+    currentViewerObjectUrl = '';
+  }
+}
+
+function guessAudioMime(filePath) {
+  const m = String(filePath || '').toLowerCase().match(/\.([a-z0-9]+)$/);
+  const ext = m ? m[1] : '';
+  const map = {
+    mp3: 'audio/mpeg',
+    wav: 'audio/wav',
+    m4a: 'audio/mp4',
+    ogg: 'audio/ogg',
+    aac: 'audio/aac',
+    flac: 'audio/flac',
+  };
+  return map[ext] || 'audio/mpeg';
+}
 function pushModalHistory() {
   if (modalHistoryPushed) return;
   try {
@@ -473,12 +498,14 @@ function setFileViewerFullscreen(enabled) {
 }
 
 function closeFileViewer(fromPopState = false) {
+  viewerLoadSeq += 1;
   fileViewerOverlay?.classList.add('hidden');
   setFileViewerFullscreen(false);
   viewerTextMode = false;
   currentViewerFileUrl = '';
   currentViewerFileName = '';
   cachedShareFile = null;
+  revokeViewerObjectUrl();
   if (fileViewerDownloadBtn) {
     fileViewerDownloadBtn.disabled = false;
     fileViewerDownloadBtn.textContent = tr('viewer.save');
@@ -491,6 +518,7 @@ function closeFileViewer(fromPopState = false) {
   if (fileViewerFrame) fileViewerFrame.src = 'about:blank';
   if (fileViewerPre) fileViewerPre.textContent = '';
   if (fileViewerVideo) {
+    fileViewerVideo.onerror = null;
     fileViewerVideo.pause();
     fileViewerVideo.removeAttribute('src');
     fileViewerVideo.load();
@@ -656,9 +684,12 @@ async function openLocalFile(rawPath, sessionId) {
   const fileUrl = `/api/file?path=${encodeURIComponent(cleaned)}&sessionId=${encodeURIComponent(sessionId || '')}&_t=${Date.now()}`;
   const fileName = cleaned.split(/[\\/]/).pop() || tr('viewer.file');
 
+  viewerLoadSeq += 1;
+  const loadSeq = viewerLoadSeq;
   currentViewerFileUrl = fileUrl;
   currentViewerFileName = fileName;
   cachedShareFile = null;
+  revokeViewerObjectUrl();
   if (fileViewerTitle) fileViewerTitle.textContent = fileName;
   if (fileViewerDownloadBtn) {
     fileViewerDownloadBtn.disabled = false;
@@ -683,14 +714,72 @@ async function openLocalFile(rawPath, sessionId) {
   }
 
   if (/\.(mp4|mov|webm|m4v|mkv|avi)$/i.test(cleaned) && fileViewerVideo) {
+    let retriedBlob = false;
+    fileViewerVideo.onerror = async () => {
+      if (retriedBlob || loadSeq !== viewerLoadSeq) return;
+      retriedBlob = true;
+      try {
+        const res = await fetch(fileUrl);
+        if (loadSeq !== viewerLoadSeq) return;
+        const sizeHeader = Number(res.headers.get('Content-Length') || 0);
+        if (!res.ok || (sizeHeader > 60 * 1024 * 1024)) {
+          hideAllFileViewerBodies();
+          if (fileViewerFallbackMsg) {
+            fileViewerFallbackMsg.textContent = tr('viewer.unsupported', { name: fileName });
+          }
+          fileViewerFallback?.classList.remove('hidden');
+          return;
+        }
+        const blob = await res.blob();
+        if (loadSeq !== viewerLoadSeq) return;
+        revokeViewerObjectUrl();
+        currentViewerObjectUrl = URL.createObjectURL(blob);
+        fileViewerVideo.src = currentViewerObjectUrl;
+        fileViewerVideo.load();
+      } catch {}
+    };
     fileViewerVideo.src = fileUrl;
     fileViewerVideo.classList.remove('hidden');
+    fileViewerVideo.load();
     return;
   }
 
   if (/\.(mp3|wav|m4a|ogg|aac|flac)$/i.test(cleaned) && fileViewerAudio) {
-    fileViewerAudio.src = fileUrl;
-    fileViewerAudio.classList.remove('hidden');
+    if (fileViewerPre) {
+      fileViewerPre.textContent = tr('viewer.loading');
+      fileViewerPre.classList.remove('hidden');
+    }
+    try {
+      const res = await fetch(fileUrl);
+      if (loadSeq !== viewerLoadSeq) return;
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        if (fileViewerPre) {
+          fileViewerPre.textContent = tr('viewer.loadFailed', { status: res.status, msg: err.error || 'Error' });
+          fileViewerPre.classList.remove('hidden');
+        }
+        return;
+      }
+      const rawBlob = await res.blob();
+      if (loadSeq !== viewerLoadSeq) return;
+      const mimeType = rawBlob.type && rawBlob.type !== 'application/octet-stream'
+        ? rawBlob.type
+        : guessAudioMime(cleaned);
+      const audioBlob = rawBlob.type === mimeType ? rawBlob : new Blob([rawBlob], { type: mimeType });
+      cachedShareFile = new File([audioBlob], fileName, { type: mimeType });
+      revokeViewerObjectUrl();
+      currentViewerObjectUrl = URL.createObjectURL(audioBlob);
+      fileViewerPre?.classList.add('hidden');
+      fileViewerAudio.src = currentViewerObjectUrl;
+      fileViewerAudio.classList.remove('hidden');
+      fileViewerAudio.load();
+    } catch (err) {
+      if (loadSeq !== viewerLoadSeq) return;
+      if (fileViewerPre) {
+        fileViewerPre.textContent = tr('viewer.loadFailed', { status: '-', msg: err?.message || 'Network error' });
+        fileViewerPre.classList.remove('hidden');
+      }
+    }
     return;
   }
 

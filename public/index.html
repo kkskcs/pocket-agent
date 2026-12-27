@@ -285,8 +285,8 @@
       </div>
       <div id="file-viewer-body" class="file-viewer-body">
         <img id="file-viewer-img" class="file-viewer-img hidden" alt="" />
-        <video id="file-viewer-video" class="file-viewer-video hidden" controls playsinline></video>
-        <audio id="file-viewer-audio" class="file-viewer-audio hidden" controls></audio>
+        <video id="file-viewer-video" class="file-viewer-video hidden" controls playsinline preload="metadata"></video>
+        <audio id="file-viewer-audio" class="file-viewer-audio hidden" controls preload="metadata"></audio>
         <pre id="file-viewer-pre" class="file-viewer-pre hidden"></pre>
         <iframe id="file-viewer-frame" class="file-viewer-frame hidden" sandbox="allow-scripts"></iframe>
         <div id="file-viewer-fallback" class="file-viewer-fallback hidden">
@@ -304,6 +304,6 @@
   <script src="/vendor/xterm/addon-image.js"></script>
   <script src="/i18n.js?v=1"></script>
   <script src="/themes.js?v=3"></script>
-  <script src="/app.js?v=96"></script>
+  <script src="/app.js?v=97"></script>
 </body>
 </html>
