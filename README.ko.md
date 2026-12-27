@@ -113,7 +113,7 @@ Node.js가 이미 설치된 환경에서는 npm 스크립트(`npm run setup`, `n
 
 | 형태 | 예시 | 동작 방식 |
 | --- | --- | --- |
-| 절대경로 | `/Users/you/project/report.png`, `C:\Users\you\report.png` | 해당 경로 열기 (`$HOME` 또는 `UPLOAD_DIR` 내부) |
+| 절대경로 | `/Users/you/project/report.png`, `C:\Users\you\report.png` | 해당 경로 열기 (`$HOME`, `UPLOAD_DIR` 또는 임시 폴더 내부) |
 | 홈 상대경로 | `~/Downloads/spec.pdf`, `~/notes/summary.md` | `$HOME` 기준으로 확장해 열기 |
 | 현재 셸 `cwd` 상대경로 | `src/app.tsx`, `docs/보고서.md`, `./My\ Docs/chart.png` | 현재 셸의 실시간 `cwd` 기준, 없으면 세션 루트 폴백 (비영어 및 `\ ` 이스케이프 공백 지원) |
 | 따옴표·백틱 감싼 경로 (공백 / 비영어) | `"/Users/you/My Docs/보고서 1.pdf"`, `` `./내 폴더/Makefile` ``, `"요약 최종.pdf"` | 따옴표/백틱을 벗겨 열기 지원 (`/` 또는 `\` 포함 경로는 폴더·무확장자 포함, 단일 파일명은 확장자 포함 시 인식) |
@@ -218,7 +218,7 @@ Node.js가 이미 설치된 환경에서는 npm 스크립트(`npm run setup`, `n
 | 네트워크 바인딩 | `127.0.0.1`에만 열리며 공인 IP에 인바운드 포트를 열지 않음 |
 | 전송 암호화 | 폰과 Cloudflare Edge 구간 HTTPS/WSS(TLS), Cloudflare Edge와 PC 구간 암호화 아웃바운드 터널 |
 | 인증 및 세션 | `timingSafeEqual` 비밀번호 검증, HMAC-SHA256 `HttpOnly; SameSite=Strict; Secure` 쿠키, IP당(5분 5회)·전체(5분 20회) 실패 제한, WebSocket `Origin` 검증 |
-| 파일 접근 제어 | `realpathSync`로 `$HOME`과 `UPLOAD_DIR` 외부 차단, 인라인 HTML/SVG에 `X-Content-Type-Options: nosniff` 및 `Content-Security-Policy` 샌드박스 적용 |
+| 파일 접근 제어 | `realpathSync`로 `$HOME`·`UPLOAD_DIR`·임시 폴더 외부 차단, 인라인 HTML/SVG에 `X-Content-Type-Options: nosniff` 및 `Content-Security-Policy` 샌드박스 적용 |
 | 리버스 프록시 | 로컬 업스트림 전달 전 `pa_session` 쿠키 제거 (브라우저 Origin은 공유하므로 신뢰할 수 있는 로컬 서버만 등록) |
 
 호스트에 인바운드 포트를 열지 않고 모든 트래픽이 HTTPS/WSS와 암호화 아웃바운드 터널로 오가므로, 공용 Wi-Fi나 통신사 같은 중간 네트워크에서 비밀번호, 터미널 입출력, 전송 파일을 볼 수 없고 인터넷 자동화 포트 스캔에도 직접 노출되지 않습니다.

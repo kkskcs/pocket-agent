@@ -113,7 +113,7 @@ If `./pocket` cannot run after extracting a ZIP, see [Script permissions and dir
 
 | Format | Examples | How it resolves |
 | --- | --- | --- |
-| Absolute path | `/Users/you/project/report.png`, `C:\Users\you\report.png` | Direct path inside `$HOME` or `UPLOAD_DIR` |
+| Absolute path | `/Users/you/project/report.png`, `C:\Users\you\report.png` | Direct path inside `$HOME`, `UPLOAD_DIR`, or temp directory |
 | Home-relative | `~/Downloads/spec.pdf`, `~/notes/summary.md` | Expanded from `$HOME` |
 | Live shell `cwd` relative | `src/app.tsx`, `docs/보고서.md`, `./My\ Docs/chart.png` | Resolved against the shell's current `cwd`, falling back to session root (supports Unicode and `\ ` escaped spaces) |
 | Quoted or backtick paths (spaces / Unicode) | `"/Users/you/My Docs/report 1.pdf"`, `` `./my folder/Makefile` ``, `"summary final.pdf"` | Strips quotes/backticks; supports spaces and non-English names for paths with `/` or `\` (including folders or extensionless files) and single filenames with an extension |
@@ -218,7 +218,7 @@ To add a UI language, copy [`public/locales/en.json`](./public/locales/en.json) 
 | Network binding | Listens on `127.0.0.1` only with no inbound ports opened on your public IP |
 | Transport | HTTPS/WSS (TLS) from phone to Cloudflare Edge, encrypted outbound tunnel from Edge to your PC |
 | Authentication | `timingSafeEqual` password check, HMAC-SHA256 `HttpOnly; SameSite=Strict; Secure` cookie, per-IP (5 failures / 5 min) and global (20 failures / 5 min) rate limits, WebSocket `Origin` check |
-| File access | `realpathSync` confines `/api/file` and `/api/upload` to `$HOME` and `UPLOAD_DIR`; inline HTML/SVG previews send `X-Content-Type-Options: nosniff` and `Content-Security-Policy` sandboxes |
+| File access | `realpathSync` confines `/api/file` to `$HOME`, `UPLOAD_DIR`, and temp directories (uploads stay in `UPLOAD_DIR`); inline HTML/SVG previews send `X-Content-Type-Options: nosniff` and `Content-Security-Policy` sandboxes |
 | Reverse proxy | Strips the `pa_session` cookie before forwarding to local upstream servers; proxied pages still share the Pocket Agent browser origin, so expose trusted dev servers only |
 
 Because the host opens no inbound ports and all traffic travels over HTTPS/WSS through an encrypted outbound tunnel, intermediate networks such as public Wi-Fi or ISPs cannot inspect passwords, terminal I/O, or transferred files, and automated port scanners cannot reach your machine.

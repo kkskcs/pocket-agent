@@ -315,6 +315,20 @@ function isWithinHome(realPath) {
   return isWithinDir(realPath, HOME_DIR);
 }
 
+function getAllowedFileBases() {
+  const rawBases = [HOME_DIR, UPLOAD_BASE_DIR, os.tmpdir()];
+  if (!IS_WIN) rawBases.push('/tmp');
+  const bases = [];
+  for (const dir of rawBases) {
+    if (!dir) continue;
+    try {
+      const real = fs.existsSync(dir) ? fs.realpathSync(dir) : path.resolve(dir);
+      if (!bases.includes(real)) bases.push(real);
+    } catch {}
+  }
+  return bases;
+}
+
 function resolveSafeDir(requestedPath) {
   const fallback = process.env.DEFAULT_CWD || HOME_DIR;
   const target = requestedPath && typeof requestedPath === 'string' ? requestedPath : fallback;
@@ -1477,10 +1491,9 @@ function getSessionCandidateCwds(session) {
           return sendJson(res, 404, { error: 'File not found' });
         }
         const real = fs.realpathSync(resolved);
-        const realUploadBase = fs.existsSync(UPLOAD_BASE_DIR) ? fs.realpathSync(UPLOAD_BASE_DIR) : null;
-        const inUploadDir = isWithinDir(real, realUploadBase);
-        if (!isWithinHome(real) && !inUploadDir) {
-          return sendJson(res, 403, { error: 'Path must stay inside home or upload directory' });
+        const allowedFile = getAllowedFileBases().some((base) => isWithinDir(real, base));
+        if (!allowedFile) {
+          return sendJson(res, 403, { error: 'Path must stay inside home, upload, or temp directory' });
         }
         const stat = fs.statSync(real);
         if (!stat.isFile()) {
