@@ -277,12 +277,24 @@ function applyStickyModifiers(data) {
 function handleTerminalInput(ctx, data) {
   if (!ctx || !data) return;
   const normalized = data.normalize('NFC');
-  if (stickyMods.ctrl || stickyMods.alt) {
+  const isBracketedPaste = normalized.startsWith('\x1b[200~');
+  if (!isBracketedPaste && (stickyMods.ctrl || stickyMods.alt)) {
     flushHangul(ctx);
     const modified = applyStickyModifiers(normalized);
     if (modified) {
       sendWs({ type: 'input', data: modified }, ctx);
     }
+    return;
+  }
+  const isBulkInput =
+    isBracketedPaste ||
+    normalized.includes('\r') ||
+    normalized.includes('\n') ||
+    normalized.length > 2;
+  if (isBulkInput) {
+    flushHangul(ctx);
+    sendWs({ type: 'input', data: normalized }, ctx);
+    updateImePreview(ctx.hangul.current());
     return;
   }
   const out = ctx.hangul.feed(normalized);
@@ -1413,7 +1425,14 @@ function connectSessionWs(ctx) {
     if (msg.type === 'replay') {
       if (typeof msg.seq === 'number') ctx.lastSeq = msg.seq;
       ctx.term.reset();
-      ctx.term.write(trimReplayData(msg.data), () => ctx.term.scrollToBottom());
+      const replayData = trimReplayData(msg.data);
+      const modeSuffix =
+        typeof msg.bracketedPaste === 'boolean'
+          ? msg.bracketedPaste
+            ? '\x1b[?2004h'
+            : '\x1b[?2004l'
+          : '';
+      ctx.term.write(replayData + modeSuffix, () => ctx.term.scrollToBottom());
     } else if (msg.type === 'output') {
       if (typeof msg.seq === 'number') ctx.lastSeq = msg.seq;
       if (msg.data) markSessionOutput(ctx);
@@ -2897,19 +2916,16 @@ function sendTextChunked(ctx, text, submitAfter = false) {
     if (ctx) connectSessionWs(ctx);
     return false;
   }
-  const normalized = text.replace(/\r\n/g, '\n').normalize('NFC');
-  const payload = normalized.includes('\n') ? `\x1b[200~${normalized}\x1b[201~` : normalized;
-  const CHUNK_SIZE = 512;
-  let offset = 0;
-  let step = 0;
-  while (offset < payload.length) {
-    const chunk = payload.slice(offset, offset + CHUNK_SIZE);
-    setTimeout(() => sendWs({ type: 'input', data: chunk }, ctx), step * 10);
-    offset += CHUNK_SIZE;
-    step += 1;
-  }
+  const crNormalized = text.replace(/\r\n?/g, '\r').replace(/\n/g, '\r').normalize('NFC');
+  const useBracketed = Boolean(ctx.term?.modes?.bracketedPasteMode);
+  const needsBracketed = useBracketed && (!submitAfter || crNormalized.includes('\r'));
+  const payload = needsBracketed
+    ? `\x1b[200~${crNormalized.replace(/\x1b\[20[01]~/g, '')}\x1b[201~`
+    : crNormalized;
+  sendWs({ type: 'input', data: payload }, ctx);
   if (submitAfter) {
-    setTimeout(() => sendWs({ type: 'input', data: '\r' }, ctx), step * 10 + 80);
+    const submitDelay = Math.min(400, 80 + Math.ceil(payload.length / 1024) * 20);
+    setTimeout(() => sendWs({ type: 'input', data: '\r' }, ctx), submitDelay);
   }
   return true;
 }

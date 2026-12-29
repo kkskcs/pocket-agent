@@ -80,7 +80,9 @@ def run(init, send, read_command):
 
         message_type = payload.get("type")
         if message_type == "write":
-            proc.write(decode_data(payload))
+            data = decode_data(payload)
+            for offset in range(0, len(data), 512):
+                proc.write(data[offset : offset + 512])
         elif message_type == "resize":
             proc.setwinsize(int(payload.get("rows", 24)), int(payload.get("cols", 80)))
         elif message_type == "kill":

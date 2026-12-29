@@ -873,7 +873,31 @@ function serializeSession(s) {
   };
 }
 
+function updateSessionTerminalModes(session, text) {
+  const combined = (session.modeScanTail || '') + text;
+  const re = /\x1b(?:\[\?([0-9;]+)([hl])|c)/g;
+  let match;
+  let lastMatchEnd = 0;
+  while ((match = re.exec(combined)) !== null) {
+    lastMatchEnd = re.lastIndex;
+    if (match[0] === '\x1bc') {
+      session.bracketedPaste = false;
+      continue;
+    }
+    const params = match[1].split(';');
+    if (params.includes('2004')) {
+      session.bracketedPaste = match[2] === 'h';
+    }
+  }
+  const tailStart = combined.lastIndexOf('\x1b');
+  session.modeScanTail =
+    tailStart >= lastMatchEnd && combined.length - tailStart <= 32
+      ? combined.slice(tailStart)
+      : '';
+}
+
 function appendHistory(session, text) {
+  updateSessionTerminalModes(session, text);
   session.seq += 1;
   const bytes = Buffer.byteLength(text, 'utf8');
   session.history.push({ seq: session.seq, data: text, bytes });
@@ -1055,6 +1079,8 @@ function createPtySession({ cwd, title, cols = 120, rows = 36, id: preferredId }
     historyBytes: 0,
     seq: 0,
     clients: new Set(),
+    bracketedPaste: false,
+    modeScanTail: '',
   };
 
   const stdoutDecoder = new StringDecoder('utf8');
@@ -2080,12 +2106,22 @@ wss.on('connection', (ws, req, session) => {
         }
       } else if (session.history.length > 0) {
         const joined = session.history.map((c) => c.data).join('');
-        ws.send(JSON.stringify({ type: 'replay', seq: session.seq, data: trimReplay(joined) }));
+        ws.send(JSON.stringify({
+          type: 'replay',
+          seq: session.seq,
+          data: trimReplay(joined),
+          bracketedPaste: Boolean(session.bracketedPaste),
+        }));
       }
     }
   } else {
     const joined = session.history.map((c) => c.data).join('');
-    ws.send(JSON.stringify({ type: 'replay', seq: session.seq, data: trimReplay(joined) }));
+    ws.send(JSON.stringify({
+      type: 'replay',
+      seq: session.seq,
+      data: trimReplay(joined),
+      bracketedPaste: Boolean(session.bracketedPaste),
+    }));
   }
   ws.send(
     JSON.stringify({
