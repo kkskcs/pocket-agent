@@ -329,8 +329,51 @@ function getAllowedFileBases() {
   return bases;
 }
 
+const SETTINGS_FILE =
+  process.env.SETTINGS_FILE || path.join(__dirname, 'config', 'settings.json');
+let appSettings = { defaultCwd: '' };
+
+function loadAppSettings() {
+  if (!fs.existsSync(SETTINGS_FILE)) {
+    appSettings = { defaultCwd: '' };
+    return;
+  }
+  try {
+    const parsed = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'));
+    appSettings = {
+      defaultCwd: typeof parsed?.defaultCwd === 'string' ? parsed.defaultCwd.trim() : '',
+    };
+  } catch {
+    appSettings = { defaultCwd: '' };
+  }
+}
+
+function saveAppSettings() {
+  try {
+    fs.mkdirSync(path.dirname(SETTINGS_FILE), { recursive: true });
+    fs.writeFileSync(SETTINGS_FILE, JSON.stringify(appSettings, null, 2), 'utf8');
+  } catch {}
+}
+
+function getDefaultCwd() {
+  if (appSettings.defaultCwd) {
+    try {
+      const expanded = appSettings.defaultCwd.startsWith('~')
+        ? path.join(HOME_DIR, appSettings.defaultCwd.slice(1))
+        : appSettings.defaultCwd;
+      const real = fs.realpathSync(path.resolve(expanded));
+      if (isWithinHome(real) && fs.statSync(real).isDirectory()) {
+        return real;
+      }
+    } catch {}
+  }
+  return process.env.DEFAULT_CWD || HOME_DIR;
+}
+
+loadAppSettings();
+
 function resolveSafeDir(requestedPath) {
-  const fallback = process.env.DEFAULT_CWD || HOME_DIR;
+  const fallback = getDefaultCwd();
   const target = requestedPath && typeof requestedPath === 'string' ? requestedPath : fallback;
   const expanded = target.startsWith('~')
     ? path.join(HOME_DIR, target.slice(1))
@@ -902,7 +945,7 @@ function restoreSessions() {
       try {
         cwd = resolveSafeDir(entry.cwd);
       } catch {
-        cwd = resolveSafeDir(process.env.DEFAULT_CWD || HOME_DIR);
+        cwd = resolveSafeDir(getDefaultCwd());
       }
       const preferredId =
         typeof entry.id === 'string' && /^[a-f0-9]{12}$/.test(entry.id) && !sessions.has(entry.id)
@@ -1833,6 +1876,40 @@ function getSessionCandidateCwds(session) {
       sessionHistory.splice(idx, 1);
       saveSessionHistory();
       return sendJson(res, 200, { history: sessionHistory });
+    }
+
+    if (req.method === 'GET' && pathname === '/api/settings') {
+      return sendJson(res, 200, {
+        defaultCwd: appSettings.defaultCwd || '',
+        effectiveDefaultCwd: getDefaultCwd(),
+      });
+    }
+
+    if (req.method === 'PUT' && pathname === '/api/settings') {
+      try {
+        const body = await readJsonBody(req);
+        if (typeof body?.defaultCwd !== 'string') {
+          return sendJson(res, 400, { error: 'Invalid defaultCwd' });
+        }
+        const trimmed = body.defaultCwd.trim();
+        if (!trimmed) {
+          appSettings.defaultCwd = '';
+          saveAppSettings();
+          return sendJson(res, 200, {
+            defaultCwd: '',
+            effectiveDefaultCwd: getDefaultCwd(),
+          });
+        }
+        const resolved = resolveSafeDir(trimmed);
+        appSettings.defaultCwd = resolved;
+        saveAppSettings();
+        return sendJson(res, 200, {
+          defaultCwd: resolved,
+          effectiveDefaultCwd: resolved,
+        });
+      } catch (err) {
+        return sendJson(res, err.status || 400, { error: err.message });
+      }
     }
 
     if (req.method === 'GET' && pathname === '/api/proxies') {

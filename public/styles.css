@@ -785,6 +785,15 @@ input:focus {
   gap: 6px;
 }
 
+.cwd-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.cwd-row .btn {
+  flex-shrink: 0;
+}
+
 .dir-list {
   max-height: 200px;
   overflow-y: auto;

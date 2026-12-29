@@ -2407,6 +2407,12 @@ const deleteFallbackFontBtn = document.getElementById('delete-fallback-font-btn'
 const fontStatusMsg = document.getElementById('font-status-msg');
 const fontSizeVal = document.getElementById('font-size-val');
 const lineHeightVal = document.getElementById('line-height-val');
+const defaultCwdInput = document.getElementById('default-cwd-input');
+const browseDefaultCwdBtn = document.getElementById('browse-default-cwd-btn');
+const saveDefaultCwdBtn = document.getElementById('save-default-cwd-btn');
+const settingsDirList = document.getElementById('settings-dir-list');
+const defaultCwdStatus = document.getElementById('default-cwd-status');
+let defaultCwdStatusTimer = null;
 
 function renderThemeSelect() {
   if (!themeSelect) return;
@@ -2532,11 +2538,111 @@ function syncSettingsUI() {
   if (lineHeightVal) lineHeightVal.textContent = termPrefs.lineHeight.toFixed(2);
 }
 
+function setDefaultCwdStatus(text, isError = false, autoClearMs = 0) {
+  if (!defaultCwdStatus) return;
+  if (defaultCwdStatusTimer) {
+    clearTimeout(defaultCwdStatusTimer);
+    defaultCwdStatusTimer = null;
+  }
+  if (!text) {
+    defaultCwdStatus.textContent = '';
+    defaultCwdStatus.classList.add('hidden');
+    defaultCwdStatus.classList.remove('error');
+    return;
+  }
+  defaultCwdStatus.textContent = text;
+  defaultCwdStatus.classList.toggle('error', Boolean(isError));
+  defaultCwdStatus.classList.remove('hidden');
+  if (autoClearMs > 0) {
+    defaultCwdStatusTimer = setTimeout(() => setDefaultCwdStatus(''), autoClearMs);
+  }
+}
+
+async function fetchServerSettings() {
+  if (!defaultCwdInput) return;
+  try {
+    const data = await api('/api/settings');
+    defaultCwdInput.value = data.defaultCwd || '';
+    defaultCwdInput.placeholder = data.effectiveDefaultCwd || tr('settings.defaultCwdPlaceholder');
+  } catch {}
+}
+
+async function loadSettingsDirs(targetPath = '') {
+  if (!settingsDirList) return;
+  setDefaultCwdStatus('');
+  try {
+    const q = targetPath ? `?path=${encodeURIComponent(targetPath)}` : '';
+    const data = await api(`/api/dirs${q}`);
+    if (defaultCwdInput) defaultCwdInput.value = data.path;
+    settingsDirList.innerHTML = '';
+
+    if (data.parent) {
+      const upBtn = document.createElement('button');
+      upBtn.type = 'button';
+      upBtn.className = 'dir-item';
+      upBtn.textContent = tr('session.parentDir');
+      upBtn.addEventListener('click', () => loadSettingsDirs(data.parent));
+      settingsDirList.appendChild(upBtn);
+    }
+
+    for (const d of data.dirs) {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'dir-item';
+      item.textContent = `📁 ${d.name}`;
+      item.addEventListener('click', () => loadSettingsDirs(d.path));
+      settingsDirList.appendChild(item);
+    }
+  } catch (err) {
+    setDefaultCwdStatus(err.message, true);
+  }
+}
+
+async function saveDefaultCwd() {
+  if (!defaultCwdInput) return;
+  setDefaultCwdStatus('');
+  try {
+    const data = await api('/api/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ defaultCwd: defaultCwdInput.value.trim() }),
+    });
+    defaultCwdInput.value = data.defaultCwd || '';
+    defaultCwdInput.placeholder = data.effectiveDefaultCwd || tr('settings.defaultCwdPlaceholder');
+    settingsDirList?.classList.add('hidden');
+    if (cwdInput) cwdInput.value = data.effectiveDefaultCwd || '';
+    setDefaultCwdStatus(
+      tr(data.defaultCwd ? 'settings.defaultCwdSaved' : 'settings.defaultCwdCleared'),
+      false,
+      2000
+    );
+  } catch (err) {
+    setDefaultCwdStatus(err.message, true);
+  }
+}
+
 settingsBtn?.addEventListener('click', () => {
   setFontStatus('');
+  setDefaultCwdStatus('');
+  settingsDirList?.classList.add('hidden');
   syncSettingsUI();
   fetchAvailableFonts();
+  fetchServerSettings();
   settingsDialog?.showModal();
+});
+browseDefaultCwdBtn?.addEventListener('click', () => {
+  if (!settingsDirList) return;
+  const willShow = settingsDirList.classList.contains('hidden');
+  settingsDirList.classList.toggle('hidden', !willShow);
+  if (willShow) {
+    loadSettingsDirs(defaultCwdInput?.value.trim() || '');
+  }
+});
+saveDefaultCwdBtn?.addEventListener('click', saveDefaultCwd);
+defaultCwdInput?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    saveDefaultCwd();
+  }
 });
 closeSettingsBtn?.addEventListener('click', () => settingsDialog?.close());
 doneSettingsBtn?.addEventListener('click', () => settingsDialog?.close());
@@ -3134,7 +3240,7 @@ function setSessionModalView(view) {
   modalError?.classList.add('hidden');
   if (isCreate) {
     sessionTitleInput.value = '';
-    loadDirs(cwdInput.value || '');
+    loadDirs('');
   }
 }
 
