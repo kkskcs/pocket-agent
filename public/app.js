@@ -34,6 +34,14 @@ const imeForm = document.getElementById('ime-form');
 const imeInput = document.getElementById('ime-input');
 
 const modal = document.getElementById('new-session-dialog');
+const sessionModalTitle = document.getElementById('session-modal-title');
+const modalNewBtn = document.getElementById('modal-new-btn');
+const modalHistoryBtn = document.getElementById('modal-history-btn');
+const sessionHistoryView = document.getElementById('session-history-view');
+const sessionHistoryList = document.getElementById('session-history-list');
+const sessionHistoryFooter = document.getElementById('session-history-footer');
+const clearHistoryBtn = document.getElementById('clear-history-btn');
+const historyError = document.getElementById('history-error');
 const newSessionForm = document.getElementById('new-session-form');
 const closeModalBtn = document.getElementById('close-modal-btn');
 const cancelModalBtn = document.getElementById('cancel-modal-btn');
@@ -44,6 +52,8 @@ const dirList = document.getElementById('dir-list');
 const modalError = document.getElementById('modal-error');
 
 let sessions = [];
+let sessionHistory = [];
+let isStartingSession = false;
 let activeSessionId = null;
 const sessionViews = new Map();
 let resizeDebounceTimer = null;
@@ -2975,23 +2985,25 @@ async function loadDirs(targetPath = '') {
   }
 }
 
-function openNewSessionModal() {
-  sessionTitleInput.value = '';
-  modalError.classList.add('hidden');
-  modal.showModal();
-  loadDirs(cwdInput.value || '');
+function formatRelativeTime(iso) {
+  const ts = Date.parse(iso || '');
+  if (!Number.isFinite(ts)) return '';
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return tr('session.timeJustNow');
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return tr('session.timeMinutesAgo', { n: diffMin });
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return tr('session.timeHoursAgo', { n: diffHr });
+  const diffDay = Math.floor(diffHr / 24);
+  if (diffDay < 30) return tr('session.timeDaysAgo', { n: diffDay });
+  const d = new Date(ts);
+  return `${d.getMonth() + 1}/${d.getDate()}`;
 }
 
-newSessionBtn.addEventListener('click', openNewSessionModal);
-emptyNewBtn.addEventListener('click', openNewSessionModal);
-closeModalBtn.addEventListener('click', () => modal.close());
-cancelModalBtn.addEventListener('click', () => modal.close());
-cwdGoBtn.addEventListener('click', () => loadDirs(cwdInput.value.trim()));
-
-newSessionForm.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  modalError.classList.add('hidden');
-  const mode = 'shell';
+async function startNewSession({ cwd, title }, errorEl = modalError) {
+  if (isStartingSession) return;
+  isStartingSession = true;
+  if (errorEl) errorEl.classList.add('hidden');
   const ctx = getActiveCtx();
   try {
     if (ctx) {
@@ -3007,9 +3019,9 @@ newSessionForm.addEventListener('submit', async (e) => {
     const data = await api('/api/sessions', {
       method: 'POST',
       body: JSON.stringify({
-        mode,
-        cwd: cwdInput.value.trim(),
-        title: sessionTitleInput.value.trim(),
+        mode: 'shell',
+        cwd,
+        title,
         cols: initCols,
         rows: initRows,
       }),
@@ -3018,9 +3030,149 @@ newSessionForm.addEventListener('submit', async (e) => {
     sessions.push(data.session);
     attachSession(data.session.id);
   } catch (err) {
-    modalError.textContent = err.message;
-    modalError.classList.remove('hidden');
+    if (errorEl) {
+      errorEl.textContent = err.message;
+      errorEl.classList.remove('hidden');
+    }
+  } finally {
+    isStartingSession = false;
   }
+}
+
+function renderSessionHistory() {
+  if (!sessionHistoryList) return;
+  sessionHistoryList.innerHTML = '';
+  if (!Array.isArray(sessionHistory) || sessionHistory.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'session-history-empty';
+    empty.textContent = tr('session.historyEmpty');
+    sessionHistoryList.appendChild(empty);
+    sessionHistoryFooter?.classList.add('hidden');
+    return;
+  }
+
+  sessionHistoryFooter?.classList.remove('hidden');
+  for (const item of sessionHistory) {
+    const row = document.createElement('div');
+    row.className = 'session-history-item';
+
+    const mainBtn = document.createElement('button');
+    mainBtn.type = 'button';
+    mainBtn.className = 'session-history-main';
+    mainBtn.addEventListener('click', () => {
+      startNewSession({ cwd: item.cwd, title: item.title }, historyError);
+    });
+
+    const top = document.createElement('div');
+    top.className = 'session-history-top';
+
+    const nameEl = document.createElement('span');
+    nameEl.className = 'session-history-name';
+    nameEl.textContent = item.title || item.cwd;
+
+    const timeEl = document.createElement('span');
+    timeEl.className = 'session-history-time';
+    timeEl.textContent = formatRelativeTime(item.lastUsedAt);
+
+    top.append(nameEl, timeEl);
+
+    const cwdEl = document.createElement('div');
+    cwdEl.className = 'session-history-cwd';
+    cwdEl.textContent = item.cwd;
+
+    mainBtn.append(top, cwdEl);
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'session-history-del';
+    delBtn.textContent = '×';
+    delBtn.setAttribute('aria-label', tr('session.deleteHistoryAria'));
+    delBtn.title = tr('session.deleteHistoryAria');
+    delBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      try {
+        const data = await api(`/api/session-history/${encodeURIComponent(item.id)}`, { method: 'DELETE' });
+        sessionHistory = data.history || [];
+        renderSessionHistory();
+      } catch (err) {
+        if (historyError) {
+          historyError.textContent = err.message;
+          historyError.classList.remove('hidden');
+        }
+      }
+    });
+
+    row.append(mainBtn, delBtn);
+    sessionHistoryList.appendChild(row);
+  }
+}
+
+async function loadSessionHistory() {
+  historyError?.classList.add('hidden');
+  try {
+    const data = await api('/api/session-history');
+    sessionHistory = Array.isArray(data.history) ? data.history : [];
+    renderSessionHistory();
+  } catch (err) {
+    if (historyError) {
+      historyError.textContent = err.message;
+      historyError.classList.remove('hidden');
+    }
+  }
+}
+
+function setSessionModalView(view) {
+  const isCreate = view === 'create';
+  if (sessionModalTitle) {
+    sessionModalTitle.textContent = tr(isCreate ? 'session.modalTitle' : 'session.historyTitle');
+  }
+  modalNewBtn?.classList.toggle('hidden', isCreate);
+  modalHistoryBtn?.classList.toggle('hidden', !isCreate);
+  sessionHistoryView?.classList.toggle('hidden', isCreate);
+  newSessionForm?.classList.toggle('hidden', !isCreate);
+  historyError?.classList.add('hidden');
+  modalError?.classList.add('hidden');
+  if (isCreate) {
+    sessionTitleInput.value = '';
+    loadDirs(cwdInput.value || '');
+  }
+}
+
+function openNewSessionModal() {
+  setSessionModalView('history');
+  modal.showModal();
+  loadSessionHistory();
+}
+
+newSessionBtn.addEventListener('click', openNewSessionModal);
+emptyNewBtn.addEventListener('click', openNewSessionModal);
+modalNewBtn?.addEventListener('click', () => setSessionModalView('create'));
+modalHistoryBtn?.addEventListener('click', () => {
+  setSessionModalView('history');
+  loadSessionHistory();
+});
+clearHistoryBtn?.addEventListener('click', async () => {
+  try {
+    const data = await api('/api/session-history', { method: 'DELETE' });
+    sessionHistory = data.history || [];
+    renderSessionHistory();
+  } catch (err) {
+    if (historyError) {
+      historyError.textContent = err.message;
+      historyError.classList.remove('hidden');
+    }
+  }
+});
+closeModalBtn.addEventListener('click', () => modal.close());
+cancelModalBtn.addEventListener('click', () => modal.close());
+cwdGoBtn.addEventListener('click', () => loadDirs(cwdInput.value.trim()));
+
+newSessionForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  await startNewSession({
+    cwd: cwdInput.value.trim(),
+    title: sessionTitleInput.value.trim(),
+  }, modalError);
 });
 
 window.addEventListener(

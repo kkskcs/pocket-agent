@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="/icons/icon-180.png" />
   <title>Pocket Agent</title>
   <link rel="stylesheet" href="/vendor/xterm/xterm.css" />
-  <link rel="stylesheet" href="/styles.css?v=87" />
+  <link rel="stylesheet" href="/styles.css?v=88" />
 </head>
 <body>
   <main id="login-view" class="login-view hidden">
@@ -197,29 +197,43 @@
   </div>
 
   <dialog id="new-session-dialog" class="modal">
-    <form id="new-session-form" class="modal-card">
+    <div class="modal-card">
       <div class="modal-header">
-        <h2 data-i18n="session.modalTitle">New Session</h2>
-        <button id="close-modal-btn" type="button" class="btn btn-ghost btn-sm" data-i18n="session.close">Close</button>
+        <h2 id="session-modal-title" data-i18n="session.historyTitle">Recent Sessions</h2>
+        <div class="modal-header-actions">
+          <button id="modal-new-btn" type="button" class="btn btn-primary btn-sm" data-i18n="session.newBtn">+ New</button>
+          <button id="modal-history-btn" type="button" class="btn btn-ghost btn-sm hidden" data-i18n="session.historyBtn">← History</button>
+          <button id="close-modal-btn" type="button" class="btn btn-ghost btn-sm" data-i18n="session.close">Close</button>
+        </div>
       </div>
 
-      <label class="field-label" for="session-title-input" data-i18n="session.nameLabel">Session Name (optional)</label>
-      <input id="session-title-input" type="text" placeholder="Leave blank to use folder name" data-i18n-placeholder="session.namePlaceholder" />
-
-      <label class="field-label" for="cwd-input" data-i18n="session.cwdLabel">Working Directory</label>
-      <div class="cwd-row">
-        <input id="cwd-input" type="text" required />
-        <button id="cwd-go-btn" type="button" class="btn btn-ghost btn-sm" data-i18n="session.go">Go</button>
+      <div id="session-history-view" class="session-history-view">
+        <div id="session-history-list" class="session-history-list"></div>
+        <p id="history-error" class="error-text hidden" role="alert"></p>
+        <div id="session-history-footer" class="modal-footer session-history-footer hidden">
+          <button id="clear-history-btn" type="button" class="btn btn-ghost btn-sm btn-danger-text" data-i18n="session.clearHistory">Clear All</button>
+        </div>
       </div>
 
-      <div id="dir-list" class="dir-list"></div>
-      <p id="modal-error" class="error-text hidden" role="alert"></p>
+      <form id="new-session-form" class="session-create-form hidden">
+        <label class="field-label" for="session-title-input" data-i18n="session.nameLabel">Session Name (optional)</label>
+        <input id="session-title-input" type="text" placeholder="Leave blank to use folder name" data-i18n-placeholder="session.namePlaceholder" />
 
-      <div class="modal-footer">
-        <button id="cancel-modal-btn" type="button" class="btn btn-ghost" data-i18n="session.cancel">Cancel</button>
-        <button type="submit" class="btn btn-primary" data-i18n="session.start">Start Session</button>
-      </div>
-    </form>
+        <label class="field-label" for="cwd-input" data-i18n="session.cwdLabel">Working Directory</label>
+        <div class="cwd-row">
+          <input id="cwd-input" type="text" required />
+          <button id="cwd-go-btn" type="button" class="btn btn-ghost btn-sm" data-i18n="session.go">Go</button>
+        </div>
+
+        <div id="dir-list" class="dir-list"></div>
+        <p id="modal-error" class="error-text hidden" role="alert"></p>
+
+        <div class="modal-footer">
+          <button id="cancel-modal-btn" type="button" class="btn btn-ghost" data-i18n="session.cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary" data-i18n="session.start">Start Session</button>
+        </div>
+      </form>
+    </div>
   </dialog>
 
   <dialog id="settings-dialog" class="modal">
@@ -308,6 +322,6 @@
   <script src="/vendor/xterm/addon-image.js"></script>
   <script src="/i18n.js?v=1"></script>
   <script src="/themes.js?v=3"></script>
-  <script src="/app.js?v=102"></script>
+  <script src="/app.js?v=103"></script>
 </body>
 </html>

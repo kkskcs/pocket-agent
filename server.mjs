@@ -783,9 +783,74 @@ loadProxies();
 
 // Session store
 const SESSIONS_FILE = process.env.SESSIONS_FILE || path.join(__dirname, 'config', 'sessions.json');
+const SESSION_HISTORY_FILE =
+  process.env.SESSION_HISTORY_FILE || path.join(__dirname, 'config', 'session-history.json');
+const MAX_SESSION_HISTORY = 30;
 const sessions = new Map();
+let sessionHistory = [];
 let isShuttingDown = false;
 let isRestoringSessions = false;
+
+function loadSessionHistory() {
+  if (!fs.existsSync(SESSION_HISTORY_FILE)) {
+    sessionHistory = [];
+    return;
+  }
+  try {
+    const parsed = JSON.parse(fs.readFileSync(SESSION_HISTORY_FILE, 'utf8'));
+    if (!Array.isArray(parsed)) {
+      sessionHistory = [];
+      return;
+    }
+    sessionHistory = parsed
+      .filter((item) => item && typeof item === 'object' && typeof item.cwd === 'string' && item.cwd.trim())
+      .map((item) => ({
+        id: typeof item.id === 'string' && /^[a-f0-9]{12}$/.test(item.id)
+          ? item.id
+          : crypto.randomBytes(6).toString('hex'),
+        title: typeof item.title === 'string' ? item.title.trim() : '',
+        cwd: item.cwd.trim(),
+        lastUsedAt: typeof item.lastUsedAt === 'string' ? item.lastUsedAt : new Date().toISOString(),
+      }))
+      .slice(0, MAX_SESSION_HISTORY);
+  } catch {
+    sessionHistory = [];
+  }
+}
+
+function saveSessionHistory() {
+  try {
+    fs.mkdirSync(path.dirname(SESSION_HISTORY_FILE), { recursive: true });
+    fs.writeFileSync(SESSION_HISTORY_FILE, JSON.stringify(sessionHistory, null, 2), 'utf8');
+  } catch {}
+}
+
+function recordSessionHistory(title, cwd) {
+  const cleanCwd = typeof cwd === 'string' ? cwd.trim() : '';
+  const cleanTitle = (typeof title === 'string' ? title.trim() : '') || path.basename(cleanCwd) || cleanCwd;
+  if (!cleanCwd) return;
+  const existingIdx = sessionHistory.findIndex(
+    (item) => item.title === cleanTitle && item.cwd === cleanCwd
+  );
+  const id = existingIdx >= 0
+    ? sessionHistory[existingIdx].id
+    : crypto.randomBytes(6).toString('hex');
+  if (existingIdx >= 0) {
+    sessionHistory.splice(existingIdx, 1);
+  }
+  sessionHistory.unshift({
+    id,
+    title: cleanTitle,
+    cwd: cleanCwd,
+    lastUsedAt: new Date().toISOString(),
+  });
+  if (sessionHistory.length > MAX_SESSION_HISTORY) {
+    sessionHistory = sessionHistory.slice(0, MAX_SESSION_HISTORY);
+  }
+  saveSessionHistory();
+}
+
+loadSessionHistory();
 
 function resolveSessionSaveCwd(session, captureLiveCwd = false) {
   if (captureLiveCwd) {
@@ -855,6 +920,12 @@ function restoreSessions() {
     }
   } finally {
     isRestoringSessions = false;
+  }
+  if (!fs.existsSync(SESSION_HISTORY_FILE) && sessions.size > 0) {
+    const restored = Array.from(sessions.values()).reverse();
+    for (const s of restored) {
+      recordSessionHistory(s.title, s.cwd);
+    }
   }
   saveSessionsState(false);
 }
@@ -1185,7 +1256,10 @@ function createPtySession({ cwd, title, cols = 120, rows = 36, id: preferredId }
   });
 
   sessions.set(id, session);
-  if (!isRestoringSessions) saveSessionsState(false);
+  if (!isRestoringSessions) {
+    saveSessionsState(false);
+    recordSessionHistory(session.title, session.cwd);
+  }
   return session;
 }
 
@@ -1738,6 +1812,27 @@ function getSessionCandidateCwds(session) {
       }
       killSession(session);
       return sendJson(res, 200, { ok: true });
+    }
+
+    if (req.method === 'GET' && pathname === '/api/session-history') {
+      return sendJson(res, 200, { history: sessionHistory });
+    }
+
+    if (req.method === 'DELETE' && pathname === '/api/session-history') {
+      sessionHistory = [];
+      saveSessionHistory();
+      return sendJson(res, 200, { history: [] });
+    }
+
+    const deleteHistoryMatch = pathname.match(/^\/api\/session-history\/([a-f0-9]+)$/);
+    if (req.method === 'DELETE' && deleteHistoryMatch) {
+      const idx = sessionHistory.findIndex((item) => item.id === deleteHistoryMatch[1]);
+      if (idx === -1) {
+        return sendJson(res, 404, { error: 'History item not found' });
+      }
+      sessionHistory.splice(idx, 1);
+      saveSessionHistory();
+      return sendJson(res, 200, { history: sessionHistory });
     }
 
     if (req.method === 'GET' && pathname === '/api/proxies') {

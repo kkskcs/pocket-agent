@@ -5,6 +5,7 @@ proxies.json
 config/pocket.config
 config/proxies.json
 config/sessions.json
+config/session-history.json
 config/fonts/
 *.log
 .run/
