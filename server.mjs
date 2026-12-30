@@ -2265,6 +2265,22 @@ wss.on('connection', (ws, req, session) => {
 
   const reqUrl = new URL(req.url || '/', 'http://localhost');
   const since = Number(reqUrl.searchParams.get('since') || 0);
+  const reqCols = Number(reqUrl.searchParams.get('cols') || 0);
+  const reqRows = Number(reqUrl.searchParams.get('rows') || 0);
+  if (reqCols >= 20 && reqRows >= 10) {
+    const nextCols = Math.max(20, Math.min(Math.floor(reqCols), 400));
+    const nextRows = Math.max(10, Math.min(Math.floor(reqRows), 200));
+    if (nextCols !== session.cols || nextRows !== session.rows) {
+      session.cols = nextCols;
+      session.rows = nextRows;
+      sendPtyMessage(session, { type: 'resize', cols: nextCols, rows: nextRows });
+      for (const other of session.clients) {
+        if (other !== ws && other.readyState === 1) {
+          other.send(JSON.stringify({ type: 'resized', cols: nextCols, rows: nextRows }));
+        }
+      }
+    }
+  }
 
   if (since > 0 && since <= session.seq) {
     if (since < session.seq) {
@@ -2300,6 +2316,8 @@ wss.on('connection', (ws, req, session) => {
       type: 'status',
       status: session.status,
       exitCode: session.exitCode,
+      cols: session.cols,
+      rows: session.rows,
     })
   );
 
@@ -2333,6 +2351,7 @@ wss.on('connection', (ws, req, session) => {
       session.cols = cols;
       session.rows = rows;
       sendPtyMessage(session, { type: 'resize', cols, rows });
+      broadcast(session, { type: 'resized', cols, rows });
     }
   });
 

@@ -1000,6 +1000,7 @@ async function applyTermPrefs() {
     } catch {}
     fitAndResize(ctx);
   }
+  requestAnimationFrame(() => fitAndResize());
 }
 
 if (document.fonts && document.fonts.ready) {
@@ -1010,6 +1011,7 @@ if (document.fonts && document.fonts.ready) {
       } catch {}
       fitAndResize(ctx);
     }
+    requestAnimationFrame(() => fitAndResize());
   });
 }
 
@@ -1021,6 +1023,21 @@ function sendWs(payload, ctx = getActiveCtx()) {
   if (!ctx) return false;
   if (ctx.ws && ctx.ws.readyState === WebSocket.OPEN) {
     try {
+      if (
+        payload &&
+        payload.type === 'input' &&
+        ctx.id === activeSessionId &&
+        document.visibilityState !== 'hidden' &&
+        ctx.serverCols > 0 &&
+        ctx.serverRows > 0 &&
+        (ctx.term.cols !== ctx.serverCols || ctx.term.rows !== ctx.serverRows)
+      ) {
+        ctx.lastSentCols = ctx.term.cols;
+        ctx.lastSentRows = ctx.term.rows;
+        ctx.serverCols = ctx.term.cols;
+        ctx.serverRows = ctx.term.rows;
+        ctx.ws.send(JSON.stringify({ type: 'resize', cols: ctx.term.cols, rows: ctx.term.rows }));
+      }
       ctx.ws.send(JSON.stringify(payload));
       return true;
     } catch {}
@@ -1084,7 +1101,7 @@ function focusTermSafe(ctx) {
   }
 }
 
-function fitAndResize(ctx = getActiveCtx()) {
+function fitAndResize(ctx = getActiveCtx(), forceResize = false) {
   if (!ctx || appView.classList.contains('hidden') || ctx.id !== activeSessionId) return;
   try {
     const proposed = ctx.fitAddon.proposeDimensions?.();
@@ -1107,13 +1124,23 @@ function fitAndResize(ctx = getActiveCtx()) {
       }
     }
     updateScrollbar(ctx);
+    const serverMismatch =
+      ctx.serverCols > 0 &&
+      ctx.serverRows > 0 &&
+      (ctx.term.cols !== ctx.serverCols || ctx.term.rows !== ctx.serverRows);
     if (
+      document.visibilityState !== 'hidden' &&
       ctx.ws &&
       ctx.ws.readyState === WebSocket.OPEN &&
-      (ctx.term.cols !== ctx.lastSentCols || ctx.term.rows !== ctx.lastSentRows)
+      (forceResize ||
+        serverMismatch ||
+        ctx.term.cols !== ctx.lastSentCols ||
+        ctx.term.rows !== ctx.lastSentRows)
     ) {
       ctx.lastSentCols = ctx.term.cols;
       ctx.lastSentRows = ctx.term.rows;
+      ctx.serverCols = ctx.term.cols;
+      ctx.serverRows = ctx.term.rows;
       sendWs({ type: 'resize', cols: ctx.term.cols, rows: ctx.term.rows }, ctx);
     }
   } catch {}
@@ -1379,7 +1406,14 @@ function connectSessionWs(ctx) {
 
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   updateCtxStatus(ctx, '', 'Connecting...');
-  const ws = new WebSocket(`${proto}//${location.host}/ws?sessionId=${encodeURIComponent(ctx.id)}&since=${ctx.lastSeq || 0}`);
+  const sizeQuery =
+    ctx.id === activeSessionId &&
+    document.visibilityState !== 'hidden' &&
+    ctx.term.cols >= 20 &&
+    ctx.term.rows >= 10
+      ? `&cols=${ctx.term.cols}&rows=${ctx.term.rows}`
+      : '';
+  const ws = new WebSocket(`${proto}//${location.host}/ws?sessionId=${encodeURIComponent(ctx.id)}&since=${ctx.lastSeq || 0}${sizeQuery}`);
   ctx.ws = ws;
 
   ws.onopen = () => {
@@ -1447,7 +1481,17 @@ function connectSessionWs(ctx) {
       if (typeof msg.seq === 'number') ctx.lastSeq = msg.seq;
       if (msg.data) markSessionOutput(ctx);
       ctx.term.write(msg.data);
+    } else if (msg.type === 'resized') {
+      if (typeof msg.cols === 'number' && typeof msg.rows === 'number') {
+        ctx.serverCols = msg.cols;
+        ctx.serverRows = msg.rows;
+      }
+      return;
     } else if (msg.type === 'status') {
+      if (typeof msg.cols === 'number' && typeof msg.rows === 'number') {
+        ctx.serverCols = msg.cols;
+        ctx.serverRows = msg.rows;
+      }
       if (msg.status === 'exited') {
         sessions = sessions.filter((s) => s.id !== ctx.id);
         disposeSessionView(ctx.id);
@@ -1568,6 +1612,8 @@ function createSessionView(id) {
     pendingInputs: [],
     lastSentCols: 0,
     lastSentRows: 0,
+    serverCols: 0,
+    serverRows: 0,
     connState: '',
     connText: 'Connecting...',
     hangul: new HangulCombiner(),
@@ -1641,7 +1687,6 @@ function createSessionView(id) {
   });
 
   sessionViews.set(id, ctx);
-  connectSessionWs(ctx);
   return ctx;
 }
 
@@ -2381,6 +2426,9 @@ function attachSession(id) {
     block: 'nearest',
   });
   fitAndResize(ctx);
+  if (!ctx.ws) {
+    connectSessionWs(ctx);
+  }
   const isNarrowTouch = window.innerWidth <= 640 && window.matchMedia('(pointer: coarse)').matches;
   if (!isNarrowTouch) {
     focusTermSafe(ctx);
@@ -3308,6 +3356,7 @@ function checkAllSessionsOnResume() {
       probeSessionWs(ctx, 2500);
     }
   }
+  fitAndResize(getActiveCtx());
 }
 
 document.addEventListener('visibilitychange', () => {
@@ -3321,6 +3370,7 @@ window.addEventListener('pageshow', (e) => {
   if (e.persisted) checkAllSessionsOnResume();
 });
 window.addEventListener('online', checkAllSessionsOnResume);
+window.addEventListener('focus', () => fitAndResize());
 window.addEventListener('blur', resetComposition);
 
 // Drag & Drop (files, folders, URLs) + Clipboard Image Paste
