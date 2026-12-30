@@ -91,7 +91,8 @@ Node.js가 이미 설치된 환경에서는 npm 스크립트(`npm run setup`, `n
 ![Full-Screen PWA](https://img.shields.io/badge/Full--Screen%20PWA-3B82F6?style=flat)
 
 - 2줄 특수키 바(`Esc`, `Ctrl`, `Alt`, 줄 삭제, `Ctrl+W`, `Paste`, `Upload`, `Shift+Enter`, `Tab`, 방향키, `Home/End`, `PgUp/PgDn`, 최하단 이동), 한글/CJK IME 입력창, 텍스트 선택·복사 뷰어(상단 메뉴 문서 아이콘으로 최근 출력을 열어 모바일 기본 선택·복사 사용)를 제공하며 PC 브라우저에서는 상단 메뉴에서 특수키 바를 숨길 수 있습니다.
-- 멀티 세션 탭, 활성·미확인 출력 상태 점, 백그라운드 탭 완료 토스트 알림, 탭 복귀 시 증분 WebSocket 수신을 지원합니다.
+- 멀티 세션 탭, 활성·미확인 출력 상태 점, 백그라운드 탭 완료 토스트 알림, 탭 복귀 시 증분 WebSocket 수신, 롱프레스 드래그 및 탭 목록 드롭다운 위/아래 순서 이동, 서버 재시작 시 열려 있던 탭 자동 복원(`config/sessions.json`)을 지원합니다.
+- `+` 버튼에서 최근에 연 세션 목록(`config/session-history.json`)을 먼저 보여주고 한 번의 탭으로 다시 열 수 있으며, 설정 창에서 새 세션 기본 폴더(`config/settings.json`)를 지정할 수 있습니다.
 - UI 톤과 연동되는 37가지 터미널 컬러 프리셋, 주문형 오픈소스 모노스페이스·Nerd Font·CJK·아랍어 폰트 및 폴백 폰트 선택을 지원합니다.
 - iOS Safari나 Android Chrome에서 '홈 화면에 추가'를 누르면 주소창 없는 전체화면 PWA로 실행됩니다.
 
@@ -104,6 +105,7 @@ Node.js가 이미 설치된 환경에서는 npm 스크립트(`npm run setup`, `n
 ![iOS Share Sheet Export](https://img.shields.io/badge/iOS%20Share%20Sheet%20Export-0F766E?style=flat)
 
 - 터미널에 출력된 파일 경로를 탭하면 이미지, 미디어, PDF, HTML, 코드, 로그를 인앱 뷰어로 확인하고 PWA를 벗어나지 않고 사진첩이나 파일로 저장할 수 있습니다.
+- 하단 확대 오버레이에서 배율을 조절하거나(이미지는 `화면 맞춤`/`너비 맞춤`/`자유 배율` 드롭다운, 세로가 긴 이미지 자동 `너비 맞춤`, 핀치·`Ctrl/Cmd`+휠·더블클릭으로 최대 500% 확대; 텍스트는 글자 크기 조절 및 `줄바꿈` 토글; PDF/HTML은 배율 조절), 상단 `↗` 버튼으로 뒤로 버튼이 포함된 `/api/viewer` 새 창 뷰어로 열 수 있습니다.
 - 클립 아이콘을 탭하거나 파일을 드래그 앤 드롭하면 `UPLOAD_DIR`에 저장되고, 셸 이스케이프된 경로가 현재 터미널 입력창에 자동 입력됩니다.
 
 <details>
@@ -124,10 +126,10 @@ Node.js가 이미 설치된 환경에서는 npm 스크립트(`npm run setup`, `n
 
 | 파일 종류 | 동작 |
 | --- | --- |
-| 이미지 (`png`, `jpg`, `webp`, `gif`, `svg`, ...) | 인앱 이미지 뷰어, 저장 및 iOS 공유 시트로 사진첩 저장 |
-| 영상 / 오디오 (`mp4`, `mov`, `webm`, `mp3`, `wav`, `m4a`, ...) | 인앱 미디어 플레이어 (HTTP `Range` 탐색 지원) |
-| PDF / HTML (`pdf`, `html`, `htm`) | 인앱 뷰어 (HTML은 샌드박스에서 실행) |
-| 텍스트·코드·설정·로그 (`.ts`, `.py`, `.md`, `.config`, `.log`, 확장자 없는 `Makefile` 등) | 기본 UTF-8 텍스트로 열기 (최대 512 KB 미리보기) |
+| 이미지 (`png`, `jpg`, `webp`, `gif`, `svg`, ...) | 인앱 이미지 뷰어 (`화면 맞춤`/`너비 맞춤`/`자유 배율` 최대 500% 확대, `/api/viewer` 새 창 보기, iOS 공유 시트 사진첩 저장) |
+| 영상 / 오디오 (`mp4`, `mov`, `webm`, `mp3`, `wav`, `m4a`, ...) | 인앱 미디어 플레이어 (HTTP `Range` 탐색 지원, 영상은 `/api/viewer` 새 창 보기 지원) |
+| PDF / HTML (`pdf`, `html`, `htm`) | 인앱 뷰어 (배율 조절 및 `/api/viewer` 새 창 보기 지원, HTML은 샌드박스에서 실행) |
+| 텍스트·코드·설정·로그 (`.ts`, `.py`, `.md`, `.config`, `.log`, 확장자 없는 `Makefile` 등) | 기본 UTF-8 텍스트로 열기 (최대 512 KB 미리보기, 글자 크기 조절, `줄바꿈` 토글, `/api/viewer` 새 창 보기 지원) |
 | 바이너리 파일 (`.zip`, `.dmg`, `.sqlite`, 실행파일, 자동 감지된 바이너리) | 다운로드 화면 표시 |
 
 #### 사용 예시
@@ -149,12 +151,12 @@ Node.js가 이미 설치된 환경에서는 npm 스크립트(`npm run setup`, `n
 ![Strip Prefix](https://img.shields.io/badge/Strip%20Prefix-EA580C?style=flat)
 ![In-App Web Viewer](https://img.shields.io/badge/In--App%20Web%20Viewer-7C3AED?style=flat)
 
-상단 Proxy 메뉴(`/proxies`)에서 `localhost:3000` 같은 로컬 서버를 기존 로그인 세션 아래 하위 경로로 연결할 수 있습니다(`config/proxies.json` 저장). 내장 전체화면 뷰어(뒤로가기, URL 복사, 새로고침)로 PWA 안에서 바로 확인할 수 있으며, Strip Prefix가 기본으로 켜져 있어 `/app/users`를 `localhost:3000/users`로 전달합니다(`basePath: '/app'`을 쓰는 앱은 체크 해제).
+상단 Proxy 메뉴(`/proxies`)에서 `localhost:3000` 같은 로컬 서버를 기존 로그인 세션 아래 하위 경로로 연결할 수 있습니다(`config/proxies.json` 저장). 목록에서 인라인 수정, 위/아래 순서 변경, URL 바로 복사를 지원합니다. 내장 전체화면 뷰어(뒤로가기, URL 복사, 새로고침)로 PWA 안에서 바로 확인할 수 있으며, Strip Prefix가 기본으로 켜져 있어 `/app/users`를 `localhost:3000/users`로 전달합니다(`basePath: '/app'`을 쓰는 앱은 체크 해제).
 
 | Subpath | 로컬 포트 | 용도 예시 |
 | --- | --- | --- |
 | `/app` | `3000` | Next.js / React / Vite 프론트엔드 |
-| `/api` | `8000` | FastAPI / Express / Swagger 문서 |
+| `/backend` | `8000` | FastAPI / Express / Swagger 문서 |
 | `/storybook` | `6006` | Storybook 컴포넌트 미리보기 |
 | `/db` | `5555` | Prisma Studio / 로컬 관리자 대시보드 |
 
@@ -187,12 +189,15 @@ Node.js가 이미 설치된 환경에서는 npm 스크립트(`npm run setup`, `n
 <details>
 <summary>백업·이전 및 새 UI 언어 추가</summary>
 
-사용자 설정은 `.gitignore`에 포함된 `config/` 안 두 파일에만 저장됩니다.
+사용자 설정은 `.gitignore`에 포함된 `config/` 안 파일에 저장됩니다.
 
 - `config/pocket.config` (필수): 포트, 로그인 비밀번호, `POCKET_AGENT_SESSION_SECRET`(유지 시 기존 브라우저 로그인 상태 유지), `DEFAULT_CWD`, `UPLOAD_DIR`, 알림 키 저장
 - `config/proxies.json` (선택): `/proxies`에서 등록한 리버스 프록시 목록
+- `config/settings.json` (선택): 설정 창에서 지정한 새 세션 기본 폴더 저장
+- `config/session-history.json` (선택): `+` 모달에 표시되는 최근 세션 목록 저장
+- `config/sessions.json` (런타임 상태): 서버 재시작 시 자동 복원되는 열린 탭 목록 저장
 
-새 PC로 옮길 때는 두 파일을 새 `pocket-agent/config/`에 복사한 뒤 `./pocket setup` 또는 `.\pocket.cmd setup`(재설정 질문에서 기존 파일 유지)을 실행하면 됩니다.
+새 PC로 옮길 때는 `config/pocket.config`와 필요한 설정 파일을 새 `pocket-agent/config/`에 복사한 뒤 `./pocket setup` 또는 `.\pocket.cmd setup`(재설정 질문에서 기존 파일 유지)을 실행하면 됩니다.
 
 새 UI 언어를 추가하려면 [`public/locales/en.json`](./public/locales/en.json)을 `public/locales/<코드>.json`(예: `ja.json`)으로 복사하고 `"_meta": { "name": "日本語" }`와 문구를 번역한 뒤 새로고침하세요.
 

@@ -91,7 +91,8 @@ If `./pocket` cannot run after extracting a ZIP, see [Script permissions and dir
 ![Full-Screen PWA](https://img.shields.io/badge/Full--Screen%20PWA-3B82F6?style=flat)
 
 - Touch key bar with 2 rows (`Esc`, `Ctrl`, `Alt`, line-clear, `Ctrl+W`, `Paste`, `Upload`, `Shift+Enter`, `Tab`, arrow keys, `Home/End`, `PgUp/PgDn`, jump-to-latest), a dedicated Korean/CJK input bar, and a plain-text copy view (open recent terminal output from the top menu's document icon to select and copy natively on mobile). Desktop browsers can hide the key bar from the top menu.
-- Multi-session tabs with activity and unread-completion status dots, background tab ready toasts, and incremental WebSocket replay when switching tabs.
+- Multi-session tabs with activity and unread-completion status dots, background tab ready toasts, incremental WebSocket replay when switching tabs, long-press drag reordering, a tab-list dropdown with up/down reorder buttons, and automatic tab restoration across server restarts (`config/sessions.json`).
+- Recent Sessions history (`config/session-history.json`, shown first when tapping `+` for one-click reopen) and a configurable Default Session Folder in Settings (`config/settings.json` with an inline folder browser).
 - 37 built-in terminal color themes synced with the UI chrome, plus on-demand open-source monospace, Nerd Font, CJK, and Arabic fonts with a fallback font selector.
 - Full-screen PWA mode via Share or Menu, then Add to Home Screen in Safari (iOS) or Chrome (Android).
 
@@ -104,6 +105,7 @@ If `./pocket` cannot run after extracting a ZIP, see [Script permissions and dir
 ![iOS Share Sheet Export](https://img.shields.io/badge/iOS%20Share%20Sheet%20Export-0F766E?style=flat)
 
 - Tap any printed file path in the terminal to open images, media, PDFs, HTML, code, or logs in the in-app viewer and export to Photos or Files without leaving the PWA.
+- Use the bottom zoom overlay to adjust scale (images: `Fit`, `Fit Width`, and `Custom` modes with automatic `Fit Width` for tall images, plus pinch, `Ctrl/Cmd`+wheel, and double-click zoom up to 500%; text: font scaling and line-wrap toggle; PDF/HTML: zoom) or tap `↗` to open the standalone `/api/viewer` page with a top Back button.
 - Tap the paperclip button or drag and drop a file to save it under `UPLOAD_DIR` and insert its shell-escaped path into the active terminal prompt.
 
 <details>
@@ -124,10 +126,10 @@ If `./pocket` cannot run after extracting a ZIP, see [Script permissions and dir
 
 | File type | Behavior |
 | --- | --- |
-| Images (`png`, `jpg`, `webp`, `gif`, `svg`, ...) | In-app viewer with Save and iOS Share Sheet export to Photos |
-| Video / Audio (`mp4`, `mov`, `webm`, `mp3`, `wav`, `m4a`, ...) | In-app media player with HTTP `Range` seeking |
-| PDF / HTML (`pdf`, `html`, `htm`) | In-app viewer (HTML renders inside a sandbox) |
-| Text, code, config, logs (`.ts`, `.py`, `.md`, `.config`, `.log`, extensionless `Makefile`, ...) | Opens as UTF-8 text (up to 512 KB preview) |
+| Images (`png`, `jpg`, `webp`, `gif`, `svg`, ...) | In-app viewer with `Fit`/`Fit Width`/`Custom` zoom up to 500%, `/api/viewer` new-tab view, and iOS Share Sheet export to Photos |
+| Video / Audio (`mp4`, `mov`, `webm`, `mp3`, `wav`, `m4a`, ...) | In-app media player with HTTP `Range` seeking (`/api/viewer` new-tab support for video) |
+| PDF / HTML (`pdf`, `html`, `htm`) | In-app viewer with zoom controls and `/api/viewer` new-tab view (HTML renders inside a sandbox) |
+| Text, code, config, logs (`.ts`, `.py`, `.md`, `.config`, `.log`, extensionless `Makefile`, ...) | Opens as UTF-8 text (up to 512 KB preview) with font zoom, line-wrap toggle, and `/api/viewer` new-tab view |
 | Binary files (`.zip`, `.dmg`, `.sqlite`, executables, auto-detected binaries) | Direct download screen |
 
 #### Example prompts
@@ -149,12 +151,12 @@ When asking an agent to print paths that contain spaces or non-English character
 ![Strip Prefix](https://img.shields.io/badge/Strip%20Prefix-EA580C?style=flat)
 ![In-App Web Viewer](https://img.shields.io/badge/In--App%20Web%20Viewer-7C3AED?style=flat)
 
-Open Proxy (`/proxies`) in the top bar to expose local servers such as `localhost:3000` under your existing login session (`config/proxies.json`). The built-in full-screen frame provides Back, Copy URL, and Reload controls inside the PWA, and Strip Prefix forwards `/app/users` to `localhost:3000/users` by default (uncheck it for apps configured with `basePath: '/app'`).
+Open Proxy (`/proxies`) in the top bar to expose local servers such as `localhost:3000` under your existing login session (`config/proxies.json`). The proxy list supports inline editing, up/down reordering, and one-tap URL copying. The built-in full-screen frame provides Back, Copy URL, and Reload controls inside the PWA, and Strip Prefix forwards `/app/users` to `localhost:3000/users` by default (uncheck it for apps configured with `basePath: '/app'`).
 
 | Subpath | Local port | Example |
 | --- | --- | --- |
 | `/app` | `3000` | Next.js / React / Vite frontend |
-| `/api` | `8000` | FastAPI / Express / Swagger docs |
+| `/backend` | `8000` | FastAPI / Express / Swagger docs |
 | `/storybook` | `6006` | Component library preview |
 | `/db` | `5555` | Prisma Studio / local admin dashboard |
 
@@ -187,12 +189,15 @@ Configure a channel in `./pocket setup` / `.\pocket.cmd setup` or `config/pocket
 <details>
 <summary>Backup, migration, and adding a UI language</summary>
 
-User settings are stored in two git-ignored files inside `config/`:
+User settings are stored in git-ignored files inside `config/`:
 
 - `config/pocket.config` (required): port, login password, `POCKET_AGENT_SESSION_SECRET` (keeping this preserves signed-in browser sessions), `DEFAULT_CWD`, `UPLOAD_DIR`, and notification keys.
 - `config/proxies.json` (optional): reverse proxy routes added in `/proxies`.
+- `config/settings.json` (optional): Default Session Folder saved in Settings.
+- `config/session-history.json` (optional): Recent Sessions list shown when opening `+`.
+- `config/sessions.json` (runtime state): open terminal tabs restored automatically on server restart.
 
-To migrate to another machine, copy both files into the new `pocket-agent/config/` directory, run `./pocket setup` or `.\pocket.cmd setup` (keeping the existing config when prompted), and start the server.
+To migrate to another machine, copy `config/pocket.config` and the optional config files into the new `pocket-agent/config/` directory, run `./pocket setup` or `.\pocket.cmd setup` (keeping the existing config when prompted), and start the server.
 
 To add a UI language, copy [`public/locales/en.json`](./public/locales/en.json) to `public/locales/<code>.json` (for example `ja.json`), set `"_meta": { "name": "日本語" }`, and reload.
 
