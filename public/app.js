@@ -456,12 +456,22 @@ const dropOverlay = document.getElementById('drop-overlay');
 const fileViewerOverlay = document.getElementById('file-viewer-overlay');
 const fileViewerBackBtn = document.getElementById('file-viewer-back-btn');
 const fileViewerTitle = document.getElementById('file-viewer-title');
-const fileViewerExpandBtn = document.getElementById('file-viewer-expand-btn');
 const fileViewerDownloadBtn = document.getElementById('file-viewer-download-btn');
+const fileViewerBody = document.getElementById('file-viewer-body');
+const fileViewerZoomOverlay = document.getElementById('file-viewer-zoom-overlay');
+const fvFitSelect = document.getElementById('fv-fit-select');
+const fvWrapBtn = document.getElementById('fv-wrap-btn');
+const fvZoomGroup = document.getElementById('fv-zoom-group');
+const fvOpenTabBtn = document.getElementById('fv-open-tab-btn');
+const fvZoomOutBtn = document.getElementById('fv-zoom-out-btn');
+const fvZoomResetBtn = document.getElementById('fv-zoom-reset-btn');
+const fvZoomInBtn = document.getElementById('fv-zoom-in-btn');
 const fileViewerImg = document.getElementById('file-viewer-img');
 const fileViewerVideo = document.getElementById('file-viewer-video');
 const fileViewerAudio = document.getElementById('file-viewer-audio');
 const fileViewerPre = document.getElementById('file-viewer-pre');
+const fileViewerFrameWrap = document.getElementById('file-viewer-frame-wrap');
+const fileViewerFrameSizer = document.getElementById('file-viewer-frame-sizer');
 const fileViewerFrame = document.getElementById('file-viewer-frame');
 const fileViewerFallback = document.getElementById('file-viewer-fallback');
 const fileViewerFallbackMsg = document.getElementById('file-viewer-fallback-msg');
@@ -475,6 +485,13 @@ let viewerLoadSeq = 0;
 let cachedShareFile = null;
 let viewerTextMode = false;
 let fileViewerOpener = null;
+let viewerKind = '';
+let viewerImgMode = 'fit';
+let viewerImgScale = 1;
+let viewerImgNatural = { w: 0, h: 0 };
+let viewerTextScale = 1;
+let viewerTextWrap = true;
+let viewerFrameScale = 1;
 
 function revokeViewerObjectUrl() {
   if (currentViewerObjectUrl) {
@@ -506,26 +523,165 @@ function pushModalHistory() {
   } catch {}
 }
 
+function configureViewerZoomBar(kind) {
+  viewerKind = kind || '';
+  const showZoom = kind === 'image' || kind === 'text' || kind === 'frame';
+  fileViewerZoomOverlay?.classList.toggle('hidden', !showZoom);
+  fileViewerBody?.classList.toggle('has-zoom-overlay', showZoom);
+  fvZoomGroup?.classList.toggle('hidden', !showZoom);
+  fvFitSelect?.classList.toggle('hidden', kind !== 'image');
+  fvWrapBtn?.classList.toggle('hidden', kind !== 'text');
+  if (fvOpenTabBtn) {
+    const showOpenTab =
+      Boolean(currentViewerFileUrl) &&
+      (kind === 'image' || kind === 'frame' || kind === 'text' || kind === 'video');
+    fvOpenTabBtn.classList.toggle('hidden', !showOpenTab);
+    const label = tr('viewer.openTab');
+    fvOpenTabBtn.title = label;
+    fvOpenTabBtn.setAttribute('aria-label', label);
+  }
+  fileViewerBody?.classList.toggle('img-scrollable', kind === 'image');
+}
+
+function getViewerBodyInnerSize() {
+  if (!fileViewerBody) return { w: 0, h: 0 };
+  const cs = getComputedStyle(fileViewerBody);
+  const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+  const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+  return {
+    w: Math.max(100, fileViewerBody.clientWidth - padX),
+    h: Math.max(100, fileViewerBody.clientHeight - padY),
+  };
+}
+
+function applyViewerImageLayout(keepAnchor = false) {
+  if (viewerKind !== 'image' || !fileViewerImg || !fileViewerBody) return;
+  const { w: nw, h: nh } = viewerImgNatural;
+  if (!nw || !nh) return;
+  const { w: cw, h: ch } = getViewerBodyInnerSize();
+  const fitScale = Math.min(1, cw / nw, ch / nh);
+  const widthScale = cw / nw;
+
+  let prevRatioX = 0.5;
+  let prevRatioY = 0.5;
+  if (keepAnchor && fileViewerBody.scrollWidth > 0 && fileViewerBody.scrollHeight > 0) {
+    prevRatioX = (fileViewerBody.scrollLeft + fileViewerBody.clientWidth / 2) / fileViewerBody.scrollWidth;
+    prevRatioY = (fileViewerBody.scrollTop + fileViewerBody.clientHeight / 2) / fileViewerBody.scrollHeight;
+  }
+
+  if (viewerImgMode === 'fit') {
+    viewerImgScale = fitScale;
+  } else if (viewerImgMode === 'width') {
+    viewerImgScale = widthScale;
+  }
+  viewerImgScale = Math.max(0.1, Math.min(5, viewerImgScale));
+
+  const targetW = Math.max(1, Math.round(nw * viewerImgScale));
+  const targetH = Math.max(1, Math.round(nh * viewerImgScale));
+  fileViewerImg.style.width = `${targetW}px`;
+  fileViewerImg.style.height = `${targetH}px`;
+  fileViewerImg.style.maxWidth = 'none';
+  fileViewerImg.style.maxHeight = 'none';
+  fileViewerImg.classList.toggle('is-zoomed', viewerImgMode === 'custom' && viewerImgScale > fitScale * 1.05);
+
+  if (fvFitSelect) fvFitSelect.value = viewerImgMode;
+  if (fvZoomResetBtn) fvZoomResetBtn.textContent = `${Math.round(viewerImgScale * 100)}%`;
+
+  if (keepAnchor) {
+    requestAnimationFrame(() => {
+      if (!fileViewerBody) return;
+      fileViewerBody.scrollLeft = Math.max(0, prevRatioX * fileViewerBody.scrollWidth - fileViewerBody.clientWidth / 2);
+      fileViewerBody.scrollTop = Math.max(0, prevRatioY * fileViewerBody.scrollHeight - fileViewerBody.clientHeight / 2);
+    });
+  }
+}
+
+function applyViewerTextLayout() {
+  if (!fileViewerPre) return;
+  viewerTextScale = Math.max(0.6, Math.min(2.5, viewerTextScale));
+  fileViewerPre.style.fontSize = `${(13 * viewerTextScale).toFixed(1)}px`;
+  fileViewerPre.classList.toggle('nowrap', !viewerTextWrap);
+  fvWrapBtn?.classList.toggle('active', viewerTextWrap);
+  if (fvZoomResetBtn) fvZoomResetBtn.textContent = `${Math.round(viewerTextScale * 100)}%`;
+}
+
+function applyViewerFrameLayout() {
+  if (!fileViewerFrame || !fileViewerFrameSizer) return;
+  viewerFrameScale = Math.max(0.5, Math.min(3, viewerFrameScale));
+  const pct = (viewerFrameScale * 100).toFixed(0);
+  fileViewerFrameSizer.style.width = `${pct}%`;
+  fileViewerFrameSizer.style.height = `${pct}%`;
+  if (viewerFrameScale === 1) {
+    fileViewerFrame.style.transform = '';
+    fileViewerFrame.style.transformOrigin = '';
+    fileViewerFrame.style.width = '100%';
+    fileViewerFrame.style.height = '100%';
+  } else {
+    const inv = (100 / viewerFrameScale).toFixed(4);
+    fileViewerFrame.style.width = `${inv}%`;
+    fileViewerFrame.style.height = `${inv}%`;
+    fileViewerFrame.style.transformOrigin = '0 0';
+    fileViewerFrame.style.transform = `scale(${viewerFrameScale})`;
+  }
+  if (fvZoomResetBtn) fvZoomResetBtn.textContent = `${pct}%`;
+}
+
+function stepViewerZoom(dir) {
+  const factor = dir > 0 ? 1.25 : 0.8;
+  if (viewerKind === 'image') {
+    viewerImgMode = 'custom';
+    viewerImgScale = Math.max(0.1, Math.min(5, viewerImgScale * factor));
+    applyViewerImageLayout(true);
+  } else if (viewerKind === 'text') {
+    viewerTextScale = Math.max(0.6, Math.min(2.5, viewerTextScale + dir * 0.15));
+    applyViewerTextLayout();
+  } else if (viewerKind === 'frame') {
+    viewerFrameScale = Math.max(0.5, Math.min(3, viewerFrameScale + dir * 0.2));
+    applyViewerFrameLayout();
+  }
+}
+
+function resetViewerZoom() {
+  if (viewerKind === 'image') {
+    if (viewerImgMode !== 'custom' || Math.abs(viewerImgScale - 1) > 0.05) {
+      viewerImgMode = 'custom';
+      viewerImgScale = 1;
+    } else {
+      viewerImgMode = 'fit';
+    }
+    applyViewerImageLayout(true);
+  } else if (viewerKind === 'text') {
+    viewerTextScale = 1;
+    applyViewerTextLayout();
+  } else if (viewerKind === 'frame') {
+    viewerFrameScale = 1;
+    applyViewerFrameLayout();
+  }
+}
+
+function refreshViewerLayout() {
+  if (!fileViewerOverlay || fileViewerOverlay.classList.contains('hidden')) return;
+  if (viewerKind === 'image') applyViewerImageLayout(false);
+}
+
 function hideAllFileViewerBodies() {
+  configureViewerZoomBar('');
+  viewerImgMode = 'fit';
+  viewerImgScale = 1;
+  viewerImgNatural = { w: 0, h: 0 };
+  viewerTextScale = 1;
+  viewerFrameScale = 1;
   fileViewerImg?.classList.add('hidden');
   fileViewerVideo?.classList.add('hidden');
   fileViewerAudio?.classList.add('hidden');
   fileViewerPre?.classList.add('hidden');
-  fileViewerFrame?.classList.add('hidden');
+  fileViewerFrameWrap?.classList.add('hidden');
   fileViewerFallback?.classList.add('hidden');
-}
-
-function setFileViewerFullscreen(enabled) {
-  fileViewerOverlay?.classList.toggle('is-fullscreen', enabled);
-  if (fileViewerExpandBtn) {
-    fileViewerExpandBtn.textContent = enabled ? tr('viewer.shrink') : tr('viewer.expand');
-  }
 }
 
 function closeFileViewer(fromPopState = false) {
   viewerLoadSeq += 1;
   fileViewerOverlay?.classList.add('hidden');
-  setFileViewerFullscreen(false);
   viewerTextMode = false;
   currentViewerFileUrl = '';
   currentViewerFileName = '';
@@ -569,13 +725,104 @@ function closeFileViewer(fromPopState = false) {
 }
 
 fileViewerBackBtn?.addEventListener('click', () => closeFileViewer(false));
-fileViewerExpandBtn?.addEventListener('click', () => {
-  const isFull = fileViewerOverlay?.classList.contains('is-fullscreen');
-  setFileViewerFullscreen(!isFull);
-});
 fileViewerOverlay?.addEventListener('click', (e) => {
   if (e.target === fileViewerOverlay) closeFileViewer(false);
 });
+fvFitSelect?.addEventListener('change', () => {
+  const val = fvFitSelect.value;
+  if (val === 'fit' || val === 'width') {
+    viewerImgMode = val;
+    applyViewerImageLayout(false);
+    if (fileViewerBody) {
+      fileViewerBody.scrollTop = 0;
+      fileViewerBody.scrollLeft = 0;
+    }
+  } else if (val === 'custom') {
+    viewerImgMode = 'custom';
+    viewerImgScale = 1;
+    applyViewerImageLayout(true);
+  }
+});
+fvWrapBtn?.addEventListener('click', () => {
+  viewerTextWrap = !viewerTextWrap;
+  applyViewerTextLayout();
+});
+fvOpenTabBtn?.addEventListener('click', () => {
+  if (!currentViewerFileUrl) return;
+  const viewerUrl = `/api/viewer?url=${encodeURIComponent(currentViewerFileUrl)}&name=${encodeURIComponent(currentViewerFileName || '')}&kind=${encodeURIComponent(viewerKind || 'frame')}`;
+  window.open(viewerUrl, '_blank');
+});
+fvZoomOutBtn?.addEventListener('click', () => stepViewerZoom(-1));
+fvZoomInBtn?.addEventListener('click', () => stepViewerZoom(1));
+fvZoomResetBtn?.addEventListener('click', resetViewerZoom);
+
+if (fileViewerImg) {
+  fileViewerImg.onload = () => {
+    viewerImgNatural = {
+      w: fileViewerImg.naturalWidth || 0,
+      h: fileViewerImg.naturalHeight || 0,
+    };
+    const { h: ch } = getViewerBodyInnerSize();
+    const isTall = viewerImgNatural.w > 0 && viewerImgNatural.h / viewerImgNatural.w > 1.8 && viewerImgNatural.h > ch;
+    viewerImgMode = isTall ? 'width' : 'fit';
+    applyViewerImageLayout(false);
+    if (fileViewerBody) {
+      fileViewerBody.scrollTop = 0;
+      fileViewerBody.scrollLeft = 0;
+    }
+  };
+  fileViewerImg.addEventListener('dblclick', () => {
+    if (viewerKind !== 'image') return;
+    if (viewerImgMode === 'fit') {
+      const { h: ch } = getViewerBodyInnerSize();
+      const isTall = viewerImgNatural.w > 0 && viewerImgNatural.h / viewerImgNatural.w > 1.5 && viewerImgNatural.h > ch;
+      if (isTall) {
+        viewerImgMode = 'width';
+      } else {
+        viewerImgMode = 'custom';
+        viewerImgScale = Math.min(5, Math.max(1, viewerImgScale * 2));
+      }
+    } else {
+      viewerImgMode = 'fit';
+    }
+    applyViewerImageLayout(true);
+  });
+}
+
+if (fileViewerBody) {
+  fileViewerBody.addEventListener('wheel', (e) => {
+    if (viewerKind !== 'image' || !(e.ctrlKey || e.metaKey)) return;
+    e.preventDefault();
+    stepViewerZoom(e.deltaY < 0 ? 1 : -1);
+  }, { passive: false });
+
+  let pinchStartDist = 0;
+  let pinchStartScale = 1;
+  const getTouchDist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+
+  fileViewerBody.addEventListener('touchstart', (e) => {
+    if (viewerKind === 'image' && e.touches.length === 2) {
+      pinchStartDist = getTouchDist(e.touches);
+      pinchStartScale = viewerImgScale;
+    }
+  }, { passive: true });
+
+  fileViewerBody.addEventListener('touchmove', (e) => {
+    if (viewerKind === 'image' && e.touches.length === 2 && pinchStartDist > 0) {
+      e.preventDefault();
+      const dist = getTouchDist(e.touches);
+      viewerImgMode = 'custom';
+      viewerImgScale = Math.max(0.1, Math.min(5, pinchStartScale * (dist / pinchStartDist)));
+      applyViewerImageLayout(true);
+    }
+  }, { passive: false });
+
+  fileViewerBody.addEventListener('touchend', (e) => {
+    if (e.touches.length < 2) pinchStartDist = 0;
+  }, { passive: true });
+}
+
+window.addEventListener('resize', refreshViewerLayout);
 
 async function shareOrDownloadFile(file) {
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -726,19 +973,24 @@ async function openLocalFile(rawPath, sessionId) {
   }
 
   hideAllFileViewerBodies();
-  setFileViewerFullscreen(false);
   fileViewerOpener = document.activeElement;
   fileViewerOverlay.classList.remove('hidden');
   pushModalHistory();
   fileViewerBackBtn?.focus();
 
   if (/\.(png|jpe?g|gif|webp|svg|ico|bmp|avif)$/i.test(cleaned) && fileViewerImg) {
+    configureViewerZoomBar('image');
+    fileViewerImg.style.width = '';
+    fileViewerImg.style.height = '';
+    fileViewerImg.style.maxWidth = '100%';
+    fileViewerImg.style.maxHeight = '100%';
     fileViewerImg.src = fileUrl;
     fileViewerImg.classList.remove('hidden');
     return;
   }
 
   if (/\.(mp4|mov|webm|m4v|mkv|avi)$/i.test(cleaned) && fileViewerVideo) {
+    configureViewerZoomBar('video');
     let retriedBlob = false;
     fileViewerVideo.onerror = async () => {
       if (retriedBlob || loadSeq !== viewerLoadSeq) return;
@@ -808,13 +1060,17 @@ async function openLocalFile(rawPath, sessionId) {
     return;
   }
 
-  if (/\.(pdf|html|htm)$/i.test(cleaned) && fileViewerFrame) {
+  if (/\.(pdf|html|htm)$/i.test(cleaned) && fileViewerFrame && fileViewerFrameWrap) {
+    configureViewerZoomBar('frame');
+    applyViewerFrameLayout();
     fileViewerFrame.src = fileUrl;
-    fileViewerFrame.classList.remove('hidden');
+    fileViewerFrameWrap.classList.remove('hidden');
     return;
   }
 
   if (!BINARY_FILE_EXTS.test(cleaned) && fileViewerPre) {
+    configureViewerZoomBar('text');
+    applyViewerTextLayout();
     fileViewerPre.textContent = tr('viewer.loading');
     fileViewerPre.classList.remove('hidden');
     try {
@@ -2837,7 +3093,8 @@ function openTerminalTextViewer() {
     fileViewerDownloadBtn.textContent = tr('viewer.copyAll');
   }
   hideAllFileViewerBodies();
-  setFileViewerFullscreen(false);
+  configureViewerZoomBar('text');
+  applyViewerTextLayout();
   fileViewerOpener = document.activeElement;
   fileViewerPre.textContent = extractTerminalText(ctx, 500);
   fileViewerPre.classList.remove('hidden');

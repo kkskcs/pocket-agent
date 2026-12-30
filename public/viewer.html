@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0d1117" />
+  <title>File Viewer - Pocket Agent</title>
+  <link rel="stylesheet" href="/styles.css?v=94" />
+</head>
+<body class="viewer-standalone">
+  <div class="viewer-standalone-shell">
+    <header class="file-viewer-topbar">
+      <button id="standalone-back-btn" type="button" class="btn btn-primary btn-sm file-viewer-back-btn" data-i18n="viewer.back">← Back</button>
+      <span id="standalone-title" class="file-viewer-title" data-i18n="viewer.file">File</span>
+      <div class="file-viewer-actions">
+        <a id="standalone-save-btn" class="btn btn-ghost btn-sm hidden" download data-i18n="viewer.save">Save</a>
+      </div>
+    </header>
+    <main id="standalone-body" class="viewer-standalone-body"></main>
+  </div>
+
+  <script src="/i18n.js?v=1"></script>
+  <script src="/themes.js?v=3"></script>
+  <script>
+    (async () => {
+      try {
+        await window.i18n?.init();
+      } catch {}
+      try {
+        const prefs = JSON.parse(localStorage.getItem('wt_term_prefs') || 'null');
+        const themes = window.TERMINAL_THEMES || {};
+        const theme = (prefs && prefs.theme && themes[prefs.theme]) || themes['github-dark'];
+        if (theme) window.applyUiTheme?.(theme);
+      } catch {}
+
+      const params = new URLSearchParams(location.search);
+      const rawUrl = params.get('url') || '';
+      const fileName = params.get('name') || window.t?.('viewer.file') || 'File';
+      const kind = params.get('kind') || 'frame';
+
+      const titleEl = document.getElementById('standalone-title');
+      const saveBtn = document.getElementById('standalone-save-btn');
+      const backBtn = document.getElementById('standalone-back-btn');
+      const bodyEl = document.getElementById('standalone-body');
+
+      if (titleEl) titleEl.textContent = fileName;
+      document.title = `${fileName} - Pocket Agent`;
+
+      function goBack() {
+        if (window.opener && !window.opener.closed) {
+          try {
+            window.close();
+          } catch {}
+        }
+        if (history.length > 1) {
+          history.back();
+        } else {
+          location.href = '/';
+        }
+      }
+
+      backBtn?.addEventListener('click', goBack);
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          goBack();
+        }
+      });
+
+      const isSafeFileUrl = rawUrl.startsWith('/api/file?');
+      if (!isSafeFileUrl || !bodyEl) {
+        if (bodyEl) {
+          const msg = document.createElement('p');
+          msg.className = 'viewer-standalone-error';
+          msg.textContent = window.t?.('viewer.invalidUrl') || 'Invalid file URL.';
+          bodyEl.appendChild(msg);
+        }
+        return;
+      }
+
+      if (saveBtn) {
+        saveBtn.href = `${rawUrl}&download=1`;
+        saveBtn.setAttribute('download', fileName);
+        saveBtn.classList.remove('hidden');
+      }
+
+      if (kind === 'image') {
+        bodyEl.classList.add('is-image');
+        const img = document.createElement('img');
+        img.className = 'viewer-standalone-img';
+        img.src = rawUrl;
+        img.alt = fileName;
+        bodyEl.appendChild(img);
+      } else if (kind === 'video') {
+        const video = document.createElement('video');
+        video.className = 'viewer-standalone-video';
+        video.controls = true;
+        video.playsInline = true;
+        video.preload = 'metadata';
+        video.src = rawUrl;
+        bodyEl.appendChild(video);
+      } else if (kind === 'text') {
+        const pre = document.createElement('pre');
+        pre.className = 'viewer-standalone-pre';
+        pre.textContent = window.t?.('viewer.loading') || 'Loading...';
+        bodyEl.appendChild(pre);
+        try {
+          const res = await fetch(rawUrl, { headers: { Range: 'bytes=0-524287' } });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            pre.textContent = window.t?.('viewer.loadFailed', { status: res.status, msg: err.error || 'Error' }) || `Error (${res.status})`;
+          } else {
+            const bytes = new Uint8Array(await res.arrayBuffer());
+            let text = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+            if (res.status === 206) {
+              const rangeMatch = (res.headers.get('Content-Range') || '').match(/\/(\d+)$/);
+              const total = rangeMatch ? Number(rangeMatch[1]) : 0;
+              if (total > bytes.length) {
+                text += `\n\n... (truncated: showing first 512 KB of ${(total / (1024 * 1024)).toFixed(2)} MB)`;
+              }
+            }
+            pre.textContent = text;
+          }
+        } catch (err) {
+          pre.textContent = window.t?.('viewer.loadFailed', { status: 'ERR', msg: err?.message || 'Error' }) || 'Failed to load file';
+        }
+      } else {
+        const frame = document.createElement('iframe');
+        frame.className = 'viewer-standalone-frame';
+        frame.setAttribute('sandbox', 'allow-scripts');
+        frame.src = rawUrl;
+        bodyEl.appendChild(frame);
+      }
+    })();
+  </script>
+</body>
+</html>
